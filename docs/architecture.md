@@ -18,7 +18,7 @@ This document records approved decisions for local development of the university
 | Database migrations | Versioned SQL applied by the one-off Flyway Compose service |
 | File storage | Private directories on the backend host for temporary recordings and approved images |
 | AI provider | OpenAI API, called from the backend through the official .NET SDK |
-| Email | A backend delivery adapter with a local mailbox for development and a controlled substitute for automated tests |
+| Email | A backend delivery adapter with a local Mailpit inbox for development and a controlled substitute for automated tests |
 | Continuous integration | GitHub Actions for builds, style checks, and automated tests |
 
 Run Angular and ASP.NET Core as separate development processes. Angular proxies relative `/api` requests to the API. Keep one backend application organized by functionality.
@@ -139,6 +139,7 @@ The .NET backend manages accounts and one-time email-code challenges. A delivery
 
 | Setting | Approved value |
 | --- | --- |
+| Code format | Six digits, with a keyed verifier bound to the challenge as defined in [specification 003](specs/003-email-sign-in-and-saving.md) |
 | Code validity | 10 minutes |
 | Maximum verification attempts | 5 per challenge |
 | Resend cooldown | 60 seconds |
@@ -185,10 +186,9 @@ Approved test tools and CI expectations are defined in [development-guidelines.m
 
 | Area | Required decision or validation | Resolve before |
 | --- | --- | --- |
-| Authentication details | Code format and verifier protection, precise challenge throttling, and authenticated cookie settings | Authentication implementation |
 | AI integration verification | Verify account access, supported options, output dimensions, and model quality for the workflow in specification 002 | Real AI acceptance testing |
 | Provider data | OpenAI-side retention and applicable processing configuration, separately from deletion in application storage | Sending real users' recordings |
-| Local email and session verification | Choose the local mailbox tool and verify session persistence across backend restarts | Authentication acceptance |
+| Local email and session verification | Verify code delivery through Mailpit and session persistence across backend restarts | Authentication acceptance |
 | Tooling and browser coverage | Exact compatible tool versions, executable CI commands, and supported browsers beyond initial Chromium CI coverage; follow [development-guidelines.md](development-guidelines.md) | Their dependent implementation slices |
 
 Open entries are not permission to choose a materially different architecture silently. Resolve them through the remaining design stages and record the outcome before dependent work.
