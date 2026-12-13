@@ -21,8 +21,8 @@ internal static class GenerationErrors
 internal sealed class Generation
 {
     public Guid Id { get; init; }
-    public Guid GuestSessionId { get; init; }
-    public GuestSession GuestSession { get; init; } = null!;
+    public Guid? GuestSessionId { get; init; }
+    public GuestSession? GuestSession { get; init; }
     public Guid? UserId { get; init; }
     public GenerationStatus Status { get; init; }
     public DateTime CreatedAt { get; init; }

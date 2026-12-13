@@ -99,7 +99,7 @@ public sealed class GenerationTests(DatabaseFixture fixture)
     public async Task Missing_OpenAI_credentials_leave_health_usable_and_fail_generation_safely()
     {
         using var files = new GenerationTestEnvironment();
-        await using var api = new GenerationApiFactory(fixture.Database.ConnectionString, files.StorageRoot, null);
+        await using var api = new GenerationApiFactory(fixture.Database.ConnectionString, files, null);
         using var client = api.CreateClient();
         using var health = await client.GetAsync("/api/health/ready", cancellation);
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
@@ -425,7 +425,7 @@ public sealed class GenerationTests(DatabaseFixture fixture)
 
     private TestContexts Contexts() => new(fixture.Database.ConnectionString);
     private GenerationApiFactory Api(GenerationTestEnvironment files, ControlledGenerationProvider provider,
-        bool useDefaultPolling = false) => new(fixture.Database.ConnectionString, files.StorageRoot, provider, useDefaultPolling);
+        bool useDefaultPolling = false) => new(fixture.Database.ConnectionString, files, provider, useDefaultPolling);
 
     private static HttpClient ExplicitCookieClient(GenerationApiFactory api, string? cookie)
     {
@@ -511,14 +511,16 @@ public sealed class GenerationTests(DatabaseFixture fixture)
             new(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connectionString).Options);
     }
 
-    private sealed class GenerationApiFactory(string connectionString, string root, IGenerationProvider? provider,
+    private sealed class GenerationApiFactory(string connectionString, GenerationTestEnvironment files, IGenerationProvider? provider,
         bool useDefaultPolling = false) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development");
             builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
-            builder.UseSetting("GenerationStorage:Root", root);
+            builder.UseSetting("GenerationStorage:Root", files.StorageRoot);
+            builder.UseSetting("Authentication:KeyDirectory", files.KeyDirectory);
+            builder.UseSetting("Authentication:CodeKey", files.CodeKey);
             builder.UseSetting("OpenAI:ApiKey", "");
             builder.ConfigureTestServices(services =>
             {

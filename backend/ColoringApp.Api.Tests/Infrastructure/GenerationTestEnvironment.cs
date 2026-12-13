@@ -1,10 +1,19 @@
+using System.Security.Cryptography;
 using ColoringApp.Api.Generations;
 
 namespace ColoringApp.Testing;
 
 public sealed class GenerationTestEnvironment : IDisposable
 {
-    public string StorageRoot { get; } = Directory.CreateTempSubdirectory("coloring-files-").FullName;
+    private readonly string root = Directory.CreateTempSubdirectory("coloring-tests-").FullName;
+    public GenerationTestEnvironment()
+    {
+        Directory.CreateDirectory(StorageRoot);
+    }
+
+    public string StorageRoot => Path.Combine(root, "generations");
+    public string KeyDirectory => Path.Combine(root, "keys");
+    public string CodeKey { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
     public static byte[] Recording { get; } = [0x00, 0x11, 0xFF, 0x00, 0x80];
     internal static GenerationPollingIntervals Polling { get; } = new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
@@ -17,5 +26,5 @@ public sealed class GenerationTestEnvironment : IDisposable
         return Directory.Exists(directory) ? Directory.GetFiles(directory) : [];
     }
 
-    public void Dispose() => Directory.Delete(StorageRoot, recursive: true);
+    public void Dispose() => Directory.Delete(root, recursive: true);
 }

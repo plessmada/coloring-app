@@ -5,6 +5,7 @@ namespace ColoringApp.Api.Tests;
 
 public sealed class DatabaseFixture : IAsyncLifetime
 {
+    public GenerationTestEnvironment Files { get; } = new();
     public PostgresSandbox Database { get; } = new();
 
     public async Task InitializeAsync()
@@ -17,7 +18,11 @@ public sealed class DatabaseFixture : IAsyncLifetime
         await Database.ScalarAsync("CREATE DATABASE upgrade_test");
     }
 
-    public Task DisposeAsync() => Database.DisposeAsync().AsTask();
+    public async Task DisposeAsync()
+    {
+        await Database.DisposeAsync();
+        Files.Dispose();
+    }
 }
 
 [CollectionDefinition("Foundation database")]

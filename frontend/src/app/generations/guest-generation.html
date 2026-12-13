@@ -25,6 +25,9 @@
       @case ('checking') {
         <p>Sprawdzamy, czy kolorowanka jest gotowa…</p>
       }
+      @case ('sign-in') {
+        <p>{{ view.message }}</p>
+      }
       @case ('retry') {
         <p>{{ view.message }}</p>
       }
@@ -57,6 +60,12 @@
     @case ('error') {
       <button #primary type="button" (click)="startRecording()">Nagraj pomysł</button>
     }
+    @case ('sign-in') {
+      <div class="actions">
+        <button #primary type="button" (click)="requestSignIn()">Zaloguj się ponownie</button>
+        <button type="button" class="secondary" (click)="startRecording()">Nagraj pomysł</button>
+      </div>
+    }
     @case ('result') {
       <img
         #preview
@@ -73,12 +82,58 @@
         <button type="button" (click)="download()" [disabled]="!imageLoaded() || downloading()">
           Pobierz PNG
         </button>
-        <button type="button" class="secondary" (click)="print()" [disabled]="!imageLoaded()">
+        <button
+          type="button"
+          class="secondary"
+          (click)="print()"
+          [disabled]="!imageLoaded() || printing()"
+        >
           Drukuj
         </button>
-        <button type="button" class="secondary" (click)="startRecording()">
+        <button
+          type="button"
+          class="secondary"
+          (click)="startRecording()"
+          [disabled]="savingSignIn() || saveState() === 'saving'"
+        >
           Nagraj kolejny pomysł
         </button>
+      </div>
+      <div class="save-result" aria-live="polite">
+        @switch (saveState()) {
+          @case ('available') {
+            @if (!accountOwned() && imageLoaded()) {
+              <button
+                type="button"
+                class="secondary"
+                (click)="requestSave()"
+                [disabled]="savingSignIn()"
+              >
+                Zachowaj tę kolorowankę na swoim koncie
+              </button>
+            }
+          }
+          @case ('saving') {
+            <p>Zapisujemy kolorowankę…</p>
+          }
+          @case ('saved') {
+            <p>Kolorowanka zapisana na Twoim koncie</p>
+          }
+          @case ('retry') {
+            <p>Nie udało się zapisać kolorowanki.</p>
+            <button
+              type="button"
+              class="secondary"
+              (click)="requestSave()"
+              [disabled]="savingSignIn()"
+            >
+              Ponów zapis
+            </button>
+          }
+          @case ('expired') {
+            <p>Dostęp do tej kolorowanki wygasł</p>
+          }
+        }
       </div>
     }
   }

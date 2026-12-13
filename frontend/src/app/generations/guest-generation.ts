@@ -6,17 +6,23 @@ import {
   Injector,
   afterNextRender,
   inject,
+  input,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AccountService } from '../authentication/account.service';
 import { GenerationService, GenerationStatus } from './generation.service';
 
 type State =
   | { kind: 'idle' | 'permission' | 'recording' | 'uploading' | 'checking' }
   | { kind: 'waiting'; processing: boolean }
   | { kind: 'retry' | 'error'; message: string }
+  | { kind: 'sign-in'; message: string }
   | { kind: 'result'; imageUrl: string };
+
+type SaveState = 'available' | 'saving' | 'saved' | 'retry' | 'expired';
 
 const format = 'audio/webm;codecs=opus';
 const timeLimit = 60_000;
@@ -31,6 +37,10 @@ const technical = 'Problem techniczny przerwał tworzenie kolorowanki. Nagraj po
   host: { '(window:pagehide)': 'leavePage()' },
 })
 export class GuestGeneration {
+  readonly savingSignIn = input(false);
+  readonly saveRequested = output<string>();
+  readonly signInRequested = output<string>();
+  private readonly account = inject(AccountService);
   private readonly api = inject(GenerationService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -39,6 +49,9 @@ export class GuestGeneration {
   protected readonly seconds = signal(0);
   protected readonly imageLoaded = signal(false);
   protected readonly downloading = signal(false);
+  protected readonly saveState = signal<SaveState>('available');
+  protected readonly accountOwned = signal(false);
+  protected readonly printing = signal(false);
   protected readonly downloadMessage = signal('');
   private stream?: MediaStream;
   private recorder?: MediaRecorder;
@@ -46,6 +59,9 @@ export class GuestGeneration {
   private stopTimer?: number;
   private pollTimer?: number;
   private statusUrl?: string;
+  private generationId?: string;
+  private ownerEmail?: string;
+  private logoutCount = 0;
   private captureAttempt = 0;
 
   constructor() {
@@ -56,11 +72,11 @@ export class GuestGeneration {
   }
 
   protected async startRecording(): Promise<void> {
-    if (!['idle', 'error', 'result'].includes(this.state().kind)) return;
+    if (!['idle', 'error', 'result', 'sign-in'].includes(this.state().kind)) return;
 
-    this.statusUrl = undefined;
-    this.imageLoaded.set(false);
-    this.downloadMessage.set('');
+    if (this.savingSignIn() || this.saveState() === 'saving') return;
+
+    this.clearJob();
     if (!window.isSecureContext) {
       this.fail('Otwórz aplikację przez HTTPS albo na localhost, aby użyć mikrofonu.');
       return;
@@ -153,12 +169,24 @@ export class GuestGeneration {
       return;
     }
     this.state.set({ kind: 'uploading' });
+    const logoutCount = this.logoutCount;
+    const ownerEmail = this.account.email() ?? undefined;
     this.api
       .submit(audio)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (url) => {
-          this.statusUrl = url;
+        next: (accepted) => {
+          if (accepted.accountOwned && this.logoutCount !== logoutCount) {
+            this.state.set({ kind: 'idle' });
+            this.focusPrimary();
+            return;
+          }
+          this.generationId = accepted.id;
+          this.statusUrl = accepted.statusUrl;
+          this.accountOwned.set(accepted.accountOwned);
+          this.ownerEmail = accepted.accountOwned
+            ? (ownerEmail ?? this.account.email() ?? undefined)
+            : undefined;
           this.wait(false);
         },
         error: (error: unknown) => {
@@ -184,16 +212,21 @@ export class GuestGeneration {
     this.readStatus();
   }
 
-  private readStatus(): void {
-    if (!this.statusUrl) return;
+  private readStatus(afterSignIn = false): void {
+    const url = this.statusUrl;
+    if (!url) return;
     this.api
-      .status(this.statusUrl)
+      .status(url)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (status) => this.showStatus(status),
+        next: (status) => {
+          if (this.statusUrl === url) this.showStatus(status);
+        },
         error: (error: unknown) => {
+          if (this.statusUrl !== url) return;
           if (error instanceof HttpErrorResponse && [401, 403, 404, 410].includes(error.status)) {
-            this.fail(unavailable);
+            if (afterSignIn) this.fail(unavailable);
+            else this.accessLost();
             return;
           }
           this.state.set({
@@ -231,7 +264,7 @@ export class GuestGeneration {
   }
 
   protected onImageError(): void {
-    this.fail(unavailable);
+    if (this.state().kind === 'result') this.accessLost();
   }
 
   protected download(): void {
@@ -259,23 +292,140 @@ export class GuestGeneration {
         error: (error: unknown) => {
           this.downloading.set(false);
           if (this.state() !== current) return;
-          if (error instanceof HttpErrorResponse && error.status === 404) this.fail(unavailable);
+          if (error instanceof HttpErrorResponse && error.status === 404) this.accessLost();
           else this.downloadMessage.set('Nie udało się pobrać pliku. Spróbuj ponownie.');
         },
       });
   }
 
   protected print(): void {
-    if (this.state().kind === 'result' && this.imageLoaded()) window.print();
+    const current = this.state();
+    const url = this.statusUrl;
+    if (current.kind !== 'result' || !url || !this.imageLoaded() || this.printing()) return;
+    this.printing.set(true);
+    this.downloadMessage.set('');
+    this.api
+      .status(url)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (status) => {
+          if (this.state() !== current) return;
+          this.printing.set(false);
+          if (status.status === 'Succeeded') window.print();
+        },
+        error: (error: unknown) => {
+          if (this.state() !== current) return;
+          this.printing.set(false);
+          if (error instanceof HttpErrorResponse && error.status === 404) this.accessLost();
+          else this.downloadMessage.set('Nie udało się przygotować wydruku. Spróbuj ponownie.');
+        },
+      });
+  }
+
+  protected requestSave(): void {
+    if (this.generationId && this.state().kind === 'result')
+      this.saveRequested.emit(this.generationId);
+  }
+
+  protected requestSignIn(): void {
+    this.signInRequested.emit(this.ownerEmail ?? '');
+  }
+
+  onVerified({ email, saveId }: { email: string; saveId: string | null }): void {
+    if (saveId && this.generationId === saveId && this.state().kind === 'result') {
+      this.claim(saveId, email);
+    } else if (this.state().kind === 'sign-in' && !saveId) {
+      if (this.ownerEmail && this.ownerEmail.toUpperCase() !== email.toUpperCase()) {
+        this.state.set({
+          kind: 'sign-in',
+          message: 'Zaloguj się na konto, które utworzyło tę kolorowankę.',
+        });
+        this.focusPrimary();
+        return;
+      }
+      this.ownerEmail = email;
+      this.state.set({ kind: 'checking' });
+      this.readStatus(true);
+    }
+  }
+
+  onSignedOut(): void {
+    this.logoutCount++;
+    if (this.accountOwned() || ['saving', 'retry'].includes(this.saveState())) {
+      this.clearJob();
+      this.state.set({ kind: 'idle' });
+    }
+  }
+
+  private claim(id: string, email: string): void {
+    if (this.saveState() === 'saving' || this.accountOwned()) return;
+    this.saveState.set('saving');
+    this.api
+      .claim(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          if (this.generationId !== id) return;
+          this.ownerEmail = email;
+          this.accountOwned.set(true);
+          this.saveState.set('saved');
+        },
+        error: (error: unknown) => {
+          if (this.generationId !== id) return;
+          const status = error instanceof HttpErrorResponse ? error.status : 0;
+          if (status === 401) this.account.forgetSession();
+          this.saveState.set(status === 404 ? 'expired' : 'retry');
+        },
+      });
+  }
+
+  private accessLost(): void {
+    if (!this.accountOwned()) {
+      this.fail(unavailable);
+      return;
+    }
+    const url = this.statusUrl;
+    this.imageLoaded.set(false);
+    this.state.set({
+      kind: 'sign-in',
+      message: 'Zaloguj się ponownie, aby otworzyć tę kolorowankę.',
+    });
+    this.focusPrimary();
+    this.account
+      .refresh()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (session) => {
+          if (
+            this.statusUrl === url &&
+            this.state().kind === 'sign-in' &&
+            session.authenticated &&
+            session.email === this.ownerEmail
+          )
+            this.fail(unavailable);
+        },
+        error: () => {},
+      });
   }
 
   private fail(message: string): void {
     this.cancelCapture();
-    window.clearTimeout(this.pollTimer);
-    this.statusUrl = undefined;
-    this.imageLoaded.set(false);
+    this.clearJob();
     this.state.set({ kind: 'error', message });
     this.focusPrimary();
+  }
+
+  private clearJob(): void {
+    window.clearTimeout(this.pollTimer);
+    this.statusUrl = undefined;
+    this.generationId = undefined;
+    this.ownerEmail = undefined;
+    this.accountOwned.set(false);
+    this.imageLoaded.set(false);
+    this.saveState.set('available');
+    this.downloadMessage.set('');
+    this.downloading.set(false);
+    this.printing.set(false);
   }
 
   private cancelCapture(): void {

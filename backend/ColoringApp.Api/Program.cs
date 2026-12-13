@@ -40,8 +40,13 @@ builder.Services.AddDbContextFactory<ApplicationDbContext>(options => options.Us
 builder.Services.AddScoped<DatabaseReadiness>();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.AddAccountAuthentication();
+builder.Services.AddSingleton<LoginCodes>();
+builder.Services.AddSingleton<ILoginMail, LoginMail>();
+builder.Services.AddScoped<EmailSignIn>();
+builder.Services.AddHostedService<AuthenticationCleanup>();
 builder.Services.AddScoped<GuestAccess>();
-builder.Services.AddScoped<GuestGenerationReader>();
+builder.Services.AddScoped<GenerationAccess>();
 builder.Services.AddSingleton<PrivateGenerationFiles>();
 builder.Services.AddSingleton(new GenerationPollingIntervals(
     IdleQueueDelay: TimeSpan.FromSeconds(10),
@@ -75,7 +80,26 @@ else
     app.UseHttpsRedirection();
 }
 
+app.UseWhen(context => AccountCookies.AppliesTo(context.Request.Path), branch =>
+{
+    branch.Use(async (context, next) =>
+    {
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Task.CompletedTask;
+        });
+        if (HttpMethods.IsPost(context.Request.Method) && !BrowserOrigin.IsAllowed(context))
+        {
+            await BrowserOrigin.Forbidden().ExecuteAsync(context);
+            return;
+        }
+        await next(context);
+    });
+});
+app.UseAuthentication();
 app.MapHealthEndpoints();
+app.MapAuthEndpoints();
 app.MapGenerationEndpoints();
 app.Run();
 

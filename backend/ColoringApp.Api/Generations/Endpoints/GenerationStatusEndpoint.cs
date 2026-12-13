@@ -4,9 +4,9 @@ namespace ColoringApp.Api.Generations.Endpoints;
 
 internal static class GenerationStatusEndpoint
 {
-    public static async Task<IResult> StatusAsync(Guid id, HttpContext context, GuestGenerationReader reader)
+    public static async Task<IResult> StatusAsync(Guid id, HttpContext context, GenerationAccess access)
     {
-        var generation = await reader.FindOwnedAsync(id, context.Request, context.RequestAborted);
+        var generation = await access.FindOwnedAsync(id, context);
         if (generation is null)
         {
             return GenerationEndpoints.Unavailable();

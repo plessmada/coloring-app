@@ -1,6 +1,6 @@
 # 003 — Email sign-in and saving the current coloring page
 
-**Status** · Approved by the user on 2026-11-21.
+**Status** · Implemented on 2026-12-13. Approved by the user on 2026-11-21.
 
 ## Goal and scope
 

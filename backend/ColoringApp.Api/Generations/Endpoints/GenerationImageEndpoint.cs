@@ -4,10 +4,10 @@ namespace ColoringApp.Api.Generations.Endpoints;
 
 internal static class GenerationImageEndpoint
 {
-    public static async Task<IResult> ImageAsync(Guid id, HttpContext context, GuestGenerationReader reader,
+    public static async Task<IResult> ImageAsync(Guid id, HttpContext context, GenerationAccess access,
         PrivateGenerationFiles files)
     {
-        var generation = await reader.FindOwnedAsync(id, context.Request, context.RequestAborted);
+        var generation = await access.FindOwnedAsync(id, context);
         if (generation is not { Status: GenerationStatus.Succeeded, ImageKey: { } key } || files.OpenImage(key) is not { } image)
         {
             return GenerationEndpoints.Unavailable();

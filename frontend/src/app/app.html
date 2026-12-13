@@ -60,6 +60,16 @@
     }
   </section>
   @if (state() === 'ready') {
-    <app-guest-generation />
+    <app-account-panel
+      #account
+      (verified)="generation.onVerified($event)"
+      (signedOut)="generation.onSignedOut()"
+    />
+    <app-guest-generation
+      #generation
+      [savingSignIn]="account.saving()"
+      (saveRequested)="account.show($event)"
+      (signInRequested)="account.show(null, $event)"
+    />
   }
 </main>

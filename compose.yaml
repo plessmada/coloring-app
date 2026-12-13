@@ -14,6 +14,15 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+  mailpit:
+    image: axllent/mailpit:v1.35.0
+    environment:
+      MP_DATABASE: /mailbox/mailpit.db
+    tmpfs:
+      - /mailbox
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
   flyway:
     image: redgate/flyway:13.12.2
     profiles: ["tools"]

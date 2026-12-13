@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Accessibility snapshots in failure reports can include sign-in fields.
+process.env['PLAYWRIGHT_NO_COPY_PROMPT'] = '1';
+
 export default defineConfig({
   testDir: './e2e',
   workers: 1, // The browser test host controls one shared provider and can restart its Kestrel API.

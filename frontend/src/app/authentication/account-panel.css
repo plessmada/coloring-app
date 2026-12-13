@@ -1,0 +1,89 @@
+:host {
+  display: block;
+  margin-bottom: 1rem;
+}
+
+.account,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.account {
+  justify-content: flex-end;
+  overflow-wrap: anywhere;
+}
+
+.panel {
+  width: min(100%, 30rem);
+  margin: 0.75rem auto 0;
+  padding: clamp(1rem, 5vw, 1.65rem);
+  border: 1px solid #e5dccb;
+  border-radius: 1.25rem;
+  background: #fffdf8;
+  text-align: left;
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.35rem;
+}
+
+p {
+  margin: 0.75rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+label {
+  display: block;
+  margin: 0.75rem 0 0.25rem;
+  font-weight: 600;
+}
+
+input {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #88785c;
+  border-radius: 0.65rem;
+  background: white;
+  font: inherit;
+}
+
+input:focus-visible {
+  outline: 2px solid #734722;
+  outline-offset: 2px;
+}
+
+.actions {
+  margin-top: 0.65rem;
+}
+
+.message {
+  color: #842b1c;
+}
+
+@media (max-width: 420px) {
+  .account {
+    justify-content: center;
+  }
+}
+
+@media print {
+  :host {
+    display: none;
+  }
+}
+
+.secondary {
+  color: #314e3e;
+  background: #fffdf8;
+}
+
+.secondary:hover:enabled {
+  background: #edf2e8;
+}

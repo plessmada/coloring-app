@@ -7,6 +7,12 @@ interface Submission {
   status: 'Pending';
 }
 
+interface AcceptedGeneration {
+  id: string;
+  statusUrl: string;
+  accountOwned: boolean;
+}
+
 export type GenerationStatus = { id: string } & (
   | { status: 'Pending' | 'Processing' }
   | { status: 'Succeeded'; imageUrl: string }
@@ -17,7 +23,7 @@ export type GenerationStatus = { id: string } & (
 export class GenerationService {
   private readonly http = inject(HttpClient);
 
-  submit(audio: Blob): Observable<string> {
+  submit(audio: Blob): Observable<AcceptedGeneration> {
     const form = new FormData();
     form.append('audio', audio, 'recording.webm');
     return this.http.post<Submission>('/api/generations', form, { observe: 'response' }).pipe(
@@ -32,7 +38,11 @@ export class GenerationService {
         ) {
           throw new Error('Invalid submission response');
         }
-        return url;
+        return {
+          id: response.body.id,
+          statusUrl: url,
+          accountOwned: response.headers.get('Coloring-Owner') === 'account',
+        };
       }),
     );
   }
@@ -51,6 +61,10 @@ export class GenerationService {
         return result;
       }),
     );
+  }
+
+  claim(id: string): Observable<void> {
+    return this.http.post<void>(`/api/generations/${id}/claim`, {}).pipe(timeout(8000));
   }
 
   download(imageUrl: string): Observable<HttpResponse<Blob>> {

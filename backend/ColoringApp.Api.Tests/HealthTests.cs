@@ -12,10 +12,13 @@ namespace ColoringApp.Api.Tests;
 [Collection("Foundation database")]
 public sealed class HealthTests(DatabaseFixture fixture)
 {
-    private static WebApplicationFactory<Program> CreateApi(string connectionString) =>
+    private WebApplicationFactory<Program> CreateApi(string connectionString) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
+            builder.UseSetting("GenerationStorage:Root", fixture.Files.StorageRoot);
+            builder.UseSetting("Authentication:KeyDirectory", fixture.Files.KeyDirectory);
+            builder.UseSetting("Authentication:CodeKey", fixture.Files.CodeKey);
             builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
         });
 

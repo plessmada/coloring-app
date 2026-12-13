@@ -31,11 +31,27 @@ public static class BrowserTestHost
 
         using var files = new GenerationTestEnvironment();
         var provider = new ControlledGenerationProvider();
-        var api = StartApi(database.ConnectionString, files.StorageRoot, provider);
+        var mail = new ControlledLoginMail();
+        var api = StartApi(database.ConnectionString, files, provider, mail);
         // Only this executable exposes controls, on a separate loopback-only listener.
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:5215");
         await using var controls = builder.Build();
+        controls.MapPost("/mail/latest", () => new { code = mail.LatestCode });
+        controls.MapPost("/allow-resend", async () =>
+        {
+            await database.ScalarAsync("""
+                UPDATE coloring_app.login_challenges
+                SET resend_at = statement_timestamp(), expires_at = statement_timestamp() + interval '9 minutes'
+                """);
+        });
+        controls.MapPost("/expire-account-sessions", async () =>
+        {
+            await database.ScalarAsync("""
+                UPDATE coloring_app.account_sessions
+                SET created_at = statement_timestamp() - interval '168 hours', expires_at = statement_timestamp()
+                """);
+        });
         controls.MapPost("/scenario/{scenario}", (string scenario) => provider.Select(scenario));
         controls.MapGet("/jobs/{id:guid}", async (Guid id) => new
         {
@@ -54,7 +70,7 @@ public static class BrowserTestHost
         controls.MapPost("/restart", async () =>
         {
             await api.DisposeAsync();
-            api = StartApi(database.ConnectionString, files.StorageRoot, provider);
+            api = StartApi(database.ConnectionString, files, provider, mail);
         });
 
         try
@@ -73,26 +89,31 @@ public static class BrowserTestHost
         }
     }
 
-    private static BrowserApiFactory StartApi(string connectionString, string storageRoot, IGenerationProvider provider)
+    private static BrowserApiFactory StartApi(string connectionString, GenerationTestEnvironment files,
+        IGenerationProvider provider, ILoginMail mail)
     {
-        var api = new BrowserApiFactory(connectionString, storageRoot, provider);
+        var api = new BrowserApiFactory(connectionString, files, provider, mail);
         api.UseKestrel(5214);
         using var client = api.CreateClient();
         return api;
     }
 
-    private sealed class BrowserApiFactory(string connectionString, string storageRoot, IGenerationProvider provider)
+    private sealed class BrowserApiFactory(string connectionString, GenerationTestEnvironment files,
+        IGenerationProvider provider, ILoginMail mail)
         : WebApplicationFactory<global::Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development");
             builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
-            builder.UseSetting("GenerationStorage:Root", storageRoot);
+            builder.UseSetting("GenerationStorage:Root", files.StorageRoot);
+            builder.UseSetting("Authentication:KeyDirectory", files.KeyDirectory);
+            builder.UseSetting("Authentication:CodeKey", files.CodeKey);
             builder.UseSetting("Frontend:Origin", "http://localhost:4201");
             builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton(provider);
+                services.AddSingleton(mail);
                 services.AddSingleton(GenerationTestEnvironment.Polling);
             });
         }

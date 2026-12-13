@@ -10,7 +10,10 @@ describe('Foundation screen', () => {
   let fixture: ComponentFixture<App>;
   let http: HttpTestingController;
   const text = () => (fixture.nativeElement as HTMLElement).textContent;
-  const button = () => (fixture.nativeElement as HTMLElement).querySelector('button');
+  const button = () =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.readiness button, app-guest-generation button',
+    );
   const fail = () =>
     http.expectOne('/api/health/ready').flush({}, { status: 503, statusText: 'Unavailable' });
 
@@ -25,6 +28,7 @@ describe('Foundation screen', () => {
   });
 
   afterEach(() => {
+    http.match('/api/auth/session').forEach((request) => request.flush({ authenticated: false }));
     http.verify();
     vi.useRealTimers();
   });

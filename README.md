@@ -1,6 +1,6 @@
 # ColoringApp
 
-ColoringApp turns a guest’s Polish voice recording into a printable coloring page. Angular, ASP.NET Core, PostgreSQL and private file storage run locally. The API uses OpenAI to transcribe, review and generate the result.
+ColoringApp turns a Polish voice recording into a printable coloring page. Guests can sign in with a one-time email code to save their current result, and new recordings belong to the account when signed in. Angular, ASP.NET Core, PostgreSQL, private file storage and the Mailpit development inbox run locally.
 
 ## Prerequisites
 
@@ -11,7 +11,7 @@ ColoringApp turns a guest’s Polish voice recording into a printable coloring p
 - For real generation, use an OpenAI project API key with access to the configured models. Automated tests supply a controlled provider.
 - For browser tests, install Playwright Chromium after `npm ci` (see verification below).
 
-Selected stable versions: Angular/CLI **22.2.6**, TypeScript **6.0.3**, RxJS **7.8.2**, EF Core **10.0.4**, Npgsql EF provider **10.0.3**, PostgreSQL **18.7**, Flyway **13.12.2**, OpenAI .NET SDK **2.15.0**, StbImageSharp **2.30.16** for PNG decoding, Testcontainers **4.17.0**, xUnit **2.9.3**, Vitest **5.1.0**, and Playwright **1.65.1**. Exact dependency trees are recorded in `frontend/package-lock.json` and backend `packages.lock.json` files. Images are pinned in `compose.yaml` and the shared `PostgresSandbox` test infrastructure; keep those pins aligned.
+Selected stable versions: Angular/CLI **22.2.6**, TypeScript **6.0.3**, RxJS **7.8.2**, EF Core **10.0.4**, Npgsql EF provider **10.0.3**, PostgreSQL **18.7**, Flyway **13.12.2**, Mailpit **1.35.0**, OpenAI .NET SDK **2.15.0**, StbImageSharp **2.30.16** for PNG decoding, Testcontainers **4.17.0**, xUnit **2.9.3**, Vitest **5.1.0**, and Playwright **1.65.1**. Exact dependency trees are recorded in `frontend/package-lock.json` and backend `packages.lock.json` files. Compose pins the local images. The shared `PostgresSandbox` uses the same PostgreSQL and Flyway versions.
 
 ## First startup
 
@@ -41,15 +41,22 @@ Run root commands from this directory unless a different working directory is sh
      | dotnet user-secrets set --project backend/ColoringApp.Api
    ```
 
-3. Start PostgreSQL and explicitly apply and validate migrations:
+   On first setup, generate the backend's 32-byte code-verification key. Keep it across backend restarts and use the same key for all local API processes sharing the database.
 
    ```sh
-   docker compose up -d postgres
+   node -e 'const {randomBytes} = require("node:crypto"); process.stdout.write(JSON.stringify({"Authentication:CodeKey": randomBytes(32).toString("base64")}))' \
+     | dotnet user-secrets set --project backend/ColoringApp.Api
+   ```
+
+3. Start PostgreSQL and Mailpit before applying and validating the database migrations.
+
+   ```sh
+   docker compose up -d postgres mailpit
    docker compose run --rm flyway migrate
    docker compose run --rm flyway validate
    ```
 
-   Only PostgreSQL is persistent. Flyway is a disposable tools-profile service and never runs inside the API. V1 creates `coloring_app` and V2 adds guest sessions and generation jobs. V3 removes the obsolete temporary silence flag. Migration history lives in `public.flyway_schema_history`. Repeating migration is safe. Flyway validates checksums and filenames; clean and automatic baselining are disabled.
+   Only PostgreSQL is persistent. Flyway is a disposable tools-profile service and never runs inside the API. V1 creates `coloring_app` and V2 adds guest sessions and generation jobs. V3 removes the obsolete temporary silence flag. V4 adds accounts, email challenges and account sessions, and gives each generation one owner while keeping existing guest associations. Migration history lives in `public.flyway_schema_history`. Repeating migration is safe. Flyway validates checksums and filenames; clean and automatic baselining are disabled.
 
 4. Restore and start the API in one terminal:
 
@@ -66,13 +73,17 @@ Run root commands from this directory unless a different working directory is sh
    npm start
    ```
 
-Open **http://localhost:4200**. Angular proxies relative `/api/**` requests to **http://localhost:5213** without CORS configuration or development HTTPS redirection. The screen checks readiness once. After submission, it polls the current generation every three seconds. A missing OpenAI key leaves readiness usable. A generation that needs the provider fails with a technical error.
+Open **http://localhost:4200** in Chromium or Chrome. Use the same hostname across visits. Chromium accepts the Secure account cookie on localhost. Use a trusted HTTPS origin for access from a phone. Open **http://127.0.0.1:8025** on the development computer to read login messages. Mailpit listens for SMTP on `127.0.0.1:1025` and uses a temporary filesystem for the inbox. Forwarding and relay are disabled. The backend defaults to the local listener and sends as `coloringapp@local.test`. Override the local settings with `Mail__Host`, `Mail__Port` or `Mail__Sender` if needed. A missing verifier key or an unavailable inbox can block sign-in. The guest flow and health checks remain available.
+
+Angular proxies relative `/api/**` requests to **http://localhost:5213** without CORS configuration or development HTTPS redirection. The screen checks readiness once. After submission, it polls the current generation every three seconds. A missing OpenAI key leaves readiness usable. A generation that needs the provider fails with a technical error.
 
 ## Subsequent startup and data preservation
 
-Run `nvm use`, `docker compose up -d postgres`, `docker compose run --rm flyway migrate`, and `docker compose run --rm flyway validate`, then start the API and Angular as above. Repeat the secrets helper after changing connection settings. Changing `.env` credentials does not change an existing database user's password in a persisted volume.
+Run `nvm use`, `docker compose up -d postgres mailpit`, `docker compose run --rm flyway migrate`, and `docker compose run --rm flyway validate`, then start the API and Angular as above. Repeat the secrets helper after changing connection settings. Changing `.env` credentials does not change an existing database user's password in a persisted volume.
 
-Stop frontend/API with Ctrl+C. `docker compose stop postgres`, `docker compose start postgres`, and `docker compose down` preserve the named database volume. PostgreSQL 18 stores it under `/var/lib/postgresql`. Normal startup never resets data.
+Stop frontend/API with Ctrl+C. `docker compose stop postgres`, `docker compose start postgres`, and `docker compose down` preserve the named database volume. PostgreSQL 18 stores it under `/var/lib/postgresql`. Normal startup never resets data. Stopping or recreating Mailpit clears its ephemeral inbox.
+
+The API stores Data Protection keys in `ColoringApp.Auth/keys` under the backend user's local application-data directory. Set `Authentication__KeyDirectory` to an absolute, private directory to override it. Keep this directory outside Git, the web root and generation storage. On Unix its directory mode is 0700. Keep the same key ring across restarts and share it with backend processes serving the same origin. Losing the key ring invalidates existing cookies. The code-verification key remains in .NET User Secrets.
 
 The API started with the `http` development profile stores files in the ignored `.generation-data/` directory at the checkout root. It uses separate `recordings/`, `staged/`, and `approved/` subdirectories. Outside a development checkout, the default is `ColoringApp` under the operating system’s local application-data directory. Set `GenerationStorage__Root` to use a different private, absolute path. Within a development checkout, only `.generation-data/` can be used for storage, and it must stay outside the web root.
 
@@ -85,11 +96,16 @@ Every API process connected to the same database must use the same storage root.
 | `GET /api/health` | `200 { "status": "ok", "application": "ColoringApp" }`, independent of PostgreSQL |
 | `GET /api/health/ready` | `200 { "status": "ok", "application": "ColoringApp", "database": "ok" }` after querying schema existence |
 | Readiness failure | `503 application/problem+json`, generic title and `code: "database_unavailable"` or `"database_not_initialized"` |
-| `POST /api/generations` | Takes one nonempty multipart `audio` file up to 5 MiB. The browser records WebM/Opus and stops at 60 seconds. The backend sends the original audio bytes to OpenAI for transcription. Returns `202`, a relative `Location` and an HttpOnly guest cookie on first acceptance. |
-| `GET /api/generations/{id}` | Current job state for the owning guest, with `imageUrl` on success or `errorCode` on failure. |
-| `GET /api/generations/{id}/image` | Approved PNG for the owning guest. Add `?download=true` for attachment. |
+| `POST /api/generations` | Takes one nonempty multipart `audio` file up to 5 MiB. The browser records WebM/Opus and stops at 60 seconds. The backend sends the original audio bytes to OpenAI for transcription. Returns `202`, a relative `Location` and `Coloring-Owner: guest` or `account`. Anonymous submissions receive an HttpOnly guest cookie when needed. |
+| `GET /api/generations/{id}` | Current job state for the owner, with `imageUrl` on success or `errorCode` on failure. |
+| `GET /api/generations/{id}/image` | Approved PNG for the owner. Add `?download=true` for attachment. |
+| `POST /api/auth/challenges` | Issues a code for `{ "email": "reviewer@example.test" }`. Returns `202` with `challengeId`, `expiresAt` and `resendAt`. Returns `429` with `Retry-After` during cooldown or `503` on delivery failure. |
+| `POST /api/auth/verify` | Verifies `{ challengeId, code }` and returns the verified email with the Secure, HttpOnly account cookie. |
+| `GET /api/auth/session` | Returns `{ authenticated: false }` or `{ authenticated: true, email }`. |
+| `POST /api/auth/logout` | Revokes the server-side session and expires the account cookie. Returns `204`. |
+| `POST /api/generations/{id}/claim` | Saves a successful guest result to the signed-in account. Returns `204` for the owner, `401` when signed out or the uniform `404` if unavailable. |
 
-Both health endpoints are anonymous, read-only, and send `Cache-Control: no-store`. The database check has a three-second deadline. Missing connection configuration fails startup with a non-secret diagnostic; temporary database failure leaves liveness available. Development OpenAPI is at `/openapi/v1.json`. Guest reads use `Cache-Control: no-store` and return the same `404` for missing, expired and foreign results. Submission accepts the exact origin configured by `Frontend__Origin`, which defaults to `http://localhost:4200`.
+Both health endpoints are anonymous, read-only, and send `Cache-Control: no-store`. The database check has a three-second deadline. Missing connection configuration fails startup with a non-secret diagnostic; temporary database failure leaves liveness available. Development OpenAPI is at `/openapi/v1.json`. Identity and generation responses use `Cache-Control: no-store`. Private reads return the same `404` for missing, expired and foreign results. Authentication mutations, recording submission and claims require the exact origin configured by `Frontend__Origin`, which defaults to `http://localhost:4200`. The account cookie expires seven days after verification, independently of the 24-hour guest cookie.
 
 ## Verification
 
@@ -116,7 +132,7 @@ npm run test:e2e
 
 On Linux, use `npx playwright install --with-deps chromium` to install browser OS dependencies. Browser tests require the backend solution to have been built first; Playwright starts its own Kestrel API host on 5214, Angular on 4201, and disposable PostgreSQL/Flyway resources. The test-only controls use loopback port 5215. Keep ports 4201 and 5214–5215 free. Normal shutdown disposes owned resources; Testcontainers' resource reaper handles abrupt exits. The fixtures use disposable database credentials and private temporary directories.
 
-Integration checks cover health, V1-to-V3 migration, guest ownership and expiry, upload bounds and byte-for-byte forwarding, concurrent claims, worker restart, failed publication and cleanup. Playwright records synthetic audio with Chromium’s MediaRecorder, submits it to the real API, and checks the preview, download, one-page A4 print layout, keyboard use and mobile viewport. The browser host supplies an isolated database, private files and a controlled AI provider.
+Integration checks cover health, populated V3-to-V4 upgrade, guest ownership and expiry, upload bounds and byte-for-byte forwarding, concurrent claims, worker restart, failed publication and cleanup. Playwright records synthetic audio with Chromium’s MediaRecorder, submits it to the real API, and checks the preview, download, one-page A4 print layout, keyboard use and mobile viewport. Authentication checks cover concurrent issuance and verification, failed and delayed mail delivery, account isolation, idempotent claims, preservation of existing results, fixed session expiry and cookie replay after logout. The test hosts use isolated key rings and verifier keys, private files, a controlled AI provider and in-memory email delivery.
 
 Apply formatting separately:
 
@@ -127,6 +143,15 @@ npm run format
 ```
 
 `.github/workflows/checks.yml` runs these checks on pushes to `main` and pull requests with read-only permissions. A hosted run remains pending until an explicitly authorized push.
+
+## Try email sign-in and saving a coloring page
+
+1. Open `http://localhost:4200` in Chromium. Select **Zaloguj się** and enter a test address such as `reviewer@example.test`.
+2. Open Mailpit on `http://127.0.0.1:8025`. Open the latest message for that address and paste its six digits into **Kod logowania**. Keep leading zeroes. A code lasts 10 minutes and permits five wrong guesses. The resend button becomes available after 60 seconds.
+3. Confirm that the verified address and **Wyloguj się** appear. Reload the page, then restart the API with the same configuration. The session should still be active. Select **Wyloguj się** and reload to verify that the session ended.
+4. While signed out, record a description and wait for the guest preview. Select **Zachowaj tę kolorowankę na swoim koncie**. Use **Anuluj** to check that the preview remains available. Open the save action again, verify the email code and wait for **Kolorowanka zapisana na Twoim koncie**.
+5. Download the PNG again and confirm that the result is the same. Record another idea while signed in to create an account-owned result. Log out and confirm that the account preview disappears and recording is available as a guest. The current screen does not include an account history.
+6. To check a delivery outage, stop only Mailpit with `docker compose stop mailpit`. Request a code for a different test address and check the delivery error. Start Mailpit with `docker compose start mailpit`, then retry after the cooldown. Guest recording and database readiness remain available during the outage.
 
 ## Live integration smoke test
 
@@ -158,7 +183,7 @@ In the API terminal, add `Frontend__Origin="https://$LAN_IP:4200"` to the enviro
 npm start -- --host "$LAN_IP" --ssl --ssl-cert "$TLS_DIR/lan.pem" --ssl-key "$TLS_DIR/lan-key.pem"
 ```
 
-Open `https://<LAN_IP>:4200` from the phone. The Angular proxy forwards the HTTPS scheme to the loopback API, which marks the cookie Secure. Repeat the recording, download and print check on the physical phone. Return the API to its default frontend origin for desktop HTTP development.
+Open `https://<LAN_IP>:4200` from the phone. The Angular proxy forwards the HTTPS scheme to the loopback API, which marks the cookie Secure. Repeat sign-in, reload and logout on the physical phone. Retrieve the code from Mailpit on the development computer. Repeat the recording, download and print check. Return the API to its default frontend origin for desktop HTTP development.
 
 ## Dependency and migration maintenance
 
@@ -177,4 +202,4 @@ Add schema changes as `backend/database/migrations/V<number>__<description>.sql`
 - **Flyway validation/checksum failure:** stop the migration workflow, restore the original applied script, and express new work in a new migration. Do not repair history, baseline, reset the volume, or ignore the failure.
 - **Wrong Node/npm:** run `nvm use` in the actual terminal and check versions. `.npmrc` rejects incompatible engines.
 
-Product, architecture, standards, and approved scope are in [docs](docs/), including the [guest generation specification](docs/specs/002-guest-voice-to-coloring.md).
+Product, architecture, standards, and approved scope are in [docs](docs/), including [guest generation](docs/specs/002-guest-voice-to-coloring.md) and [email sign-in and saving](docs/specs/003-email-sign-in-and-saving.md).

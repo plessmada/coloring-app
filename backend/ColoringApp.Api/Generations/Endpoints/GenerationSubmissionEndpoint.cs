@@ -13,17 +13,11 @@ internal static class GenerationSubmissionEndpoint
 {
     private const int RequestLimit = RecordingUpload.AudioLimit + 16 * 1024;
 
-    public static async Task<IResult> SubmitAsync(HttpContext context, IConfiguration configuration,
+    public static async Task<IResult> SubmitAsync(HttpContext context,
         ApplicationDbContext database, GuestAccess access, PrivateGenerationFiles files,
         ILogger<Program> logger)
     {
         var request = context.Request;
-        var expectedOrigin = configuration["Frontend:Origin"] ?? "http://localhost:4200";
-        if (request.Headers.Origin.Count != 1 || !string.Equals(request.Headers.Origin[0], expectedOrigin, StringComparison.Ordinal))
-        {
-            return Problem(403, "origin_forbidden", "The request origin is not allowed.");
-        }
-
         if (request.ContentLength > RequestLimit)
         {
             return TooLarge();
@@ -72,12 +66,16 @@ internal static class GenerationSubmissionEndpoint
                 return Invalid();
             }
 
-            var now = (await database.Database.SqlQueryRaw<DateTime>("""SELECT clock_timestamp() AS "Value" """).ToListAsync(cancellationToken)).Single();
-            var (session, token) = await access.GetForSubmissionAsync(request, now, cancellationToken);
+            var now = await database.GetDatabaseTimeAsync(cancellationToken);
+            var userId = AccountCookies.UserId(context.User);
+            var (session, token) = userId is null
+                ? await access.GetForSubmissionAsync(request, now, cancellationToken)
+                : (null, null);
             database.Generations.Add(new Generation
             {
                 Id = id,
-                GuestSessionId = session.Id,
+                GuestSessionId = session?.Id,
+                UserId = userId,
                 CreatedAt = now,
                 Status = GenerationStatus.Pending,
                 AudioKey = id
@@ -86,10 +84,11 @@ internal static class GenerationSubmissionEndpoint
             // A lost commit response leaves the recording for reference-aware cleanup.
             submissionAttempted = true;
             await database.SaveChangesAsync(cancellationToken);
-            if (token is not null)
+            if (token is not null && session is not null)
             {
                 GuestAccess.SetCookie(context, token, session.ExpiresAt);
             }
+            context.Response.Headers["Coloring-Owner"] = userId is null ? "guest" : "account";
             return Results.Accepted(GenerationEndpoints.StatusUrl(id), new SubmissionResponse(id, "Pending"));
         }
         catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
