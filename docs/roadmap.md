@@ -123,7 +123,7 @@ The foundation is implemented in commit `caccd62`. Review on 2026-11-16 confirme
 
 The [stage 2 guest generation flow](specs/002-guest-voice-to-coloring.md) was implemented in `7c2824a`. The current backend uses the OpenAI .NET SDK and local private storage. [Stage 3 email sign-in and saving the current result](specs/003-email-sign-in-and-saving.md) was implemented in `084e342`, followed by the dedicated login screen and recording cancellation.
 
-The user approved [specification 004 for account history](specs/004-account-history.md) on 2026-12-13 with displayed and total counts. The next task is to implement stage 4.
+[Stage 4 account history](specs/004-account-history.md) was implemented and verified locally on 2026-12-13 against the existing V4 data model. Stage 5 local acceptance and demonstration is next.
 
 ## Readiness and open decisions
 

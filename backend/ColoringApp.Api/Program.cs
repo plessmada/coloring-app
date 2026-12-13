@@ -3,6 +3,7 @@ using ColoringApp.Api.Data;
 using ColoringApp.Api.Generations;
 using ColoringApp.Api.Generations.Endpoints;
 using ColoringApp.Api.Health;
+using ColoringApp.Api.History;
 using ColoringApp.Api.Integrations;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
@@ -48,6 +49,8 @@ builder.Services.AddHostedService<AuthenticationCleanup>();
 builder.Services.AddScoped<GuestAccess>();
 builder.Services.AddScoped<GenerationAccess>();
 builder.Services.AddSingleton<PrivateGenerationFiles>();
+builder.Services.AddScoped<AccountHistory>();
+builder.Services.AddSingleton<HistoryThumbnails>();
 builder.Services.AddSingleton(new GenerationPollingIntervals(
     IdleQueueDelay: TimeSpan.FromSeconds(10),
     ExpiredJobCheckInterval: TimeSpan.FromSeconds(30)));
@@ -94,7 +97,16 @@ app.UseWhen(context => AccountCookies.AppliesTo(context.Request.Path), branch =>
             await BrowserOrigin.Forbidden().ExecuteAsync(context);
             return;
         }
-        await next(context);
+        try
+        {
+            await next(context);
+        }
+        catch (Exception exception) when ((exception is NpgsqlException or TimeoutException or
+            InvalidOperationException { InnerException: NpgsqlException or TimeoutException }) &&
+            !context.Response.HasStarted && HistoryEndpoints.IsHistoryRead(context.Request))
+        {
+            await HistoryEndpoints.TemporarilyUnavailable().ExecuteAsync(context);
+        }
     });
 });
 app.UseAuthentication();

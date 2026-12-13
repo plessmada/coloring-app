@@ -68,11 +68,22 @@
       <p class="message" role="alert">{{ message() }}</p>
     }
   </main>
-} @else if (showControls()) {
+} @else if (showControls() && (!historyVisible() || email())) {
   <header class="toolbar">
     <section class="account" aria-label="Konto">
       @if (email(); as verifiedEmail) {
         <span>{{ verifiedEmail }}</span>
+        @if (!historyVisible()) {
+          <button
+            #historyButton
+            type="button"
+            class="secondary"
+            (click)="historyRequested.emit()"
+            [disabled]="!historyAllowed() || busy()"
+          >
+            Moje kolorowanki
+          </button>
+        }
         <button
           #accountButton
           type="button"

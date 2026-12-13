@@ -1,11 +1,17 @@
 <app-account-panel
   #account
-  [showControls]="state() === 'ready'"
+  [showControls]="historyVisible() || state() === 'ready'"
+  [historyVisible]="historyVisible()"
+  [historyAllowed]="generation()?.historyAllowed() ?? false"
+  (historyRequested)="openHistory()"
   (loginOpened)="generation()?.leavePage()"
   (verified)="generation()?.onVerified($event)"
-  (signedOut)="generation()?.onSignedOut()"
+  (signedOut)="signedOut()"
 />
-<main [hidden]="account.loginVisible()">
+@if (historyVisible() && !account.loginVisible()) {
+  <app-account-history (signInRequested)="account.showForHistory()" />
+}
+<main [hidden]="account.loginVisible() || historyVisible()">
   <header>
     <div class="brand-mark" aria-hidden="true">
       <svg viewBox="0 0 64 64" fill="none">
@@ -30,6 +36,7 @@
   </header>
   @if (state() === 'ready') {
     <app-guest-generation
+      [active]="!account.loginVisible() && !historyVisible()"
       (saveRequested)="account.show($event)"
       (signInRequested)="account.show(null, $event)"
     />

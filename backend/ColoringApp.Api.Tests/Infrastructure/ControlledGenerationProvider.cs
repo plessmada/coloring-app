@@ -8,6 +8,7 @@ namespace ColoringApp.Testing;
 public sealed class ControlledGenerationProvider : IGenerationProvider
 {
     private static readonly Lazy<byte[]> Png = new(CreateColoringPage);
+    internal static byte[] ColoringPage => Png.Value;
     private readonly ConcurrentDictionary<Guid, ConcurrentQueue<string>> calls = new();
     private string activeScenario = "success";
     private Guid currentJob;

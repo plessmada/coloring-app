@@ -85,17 +85,7 @@ button {
   .feedback,
   .actions,
   .elapsed,
-  button,
-  .print-image:not(.loaded) {
+  button {
     display: none;
-  }
-  .print-image.loaded {
-    width: auto;
-    height: auto;
-    max-width: 186mm;
-    max-height: 272mm;
-    margin: 0 auto;
-    border: 0;
-    break-inside: avoid;
   }
 }

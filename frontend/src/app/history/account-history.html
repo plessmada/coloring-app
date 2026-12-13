@@ -1,0 +1,156 @@
+<main class="history">
+  <section class="gallery" [hidden]="!!selected()" aria-labelledby="history-heading">
+    <button class="secondary back" type="button" (click)="returnHome()">Wróć do tworzenia</button>
+    <h1 #heading id="history-heading" tabindex="-1">
+      Moje kolorowanki
+      @if (totalCount() !== null) {
+        <span class="total">{{ totalCount() }}</span>
+      }
+    </h1>
+
+    @if (session() === 'signed-out') {
+      <div class="notice">
+        <p>
+          @if (hadSession()) {
+            Twoja sesja się zakończyła. Zaloguj się ponownie, aby zobaczyć swoje kolorowanki.
+          } @else {
+            Zaloguj się, aby zobaczyć swoje kolorowanki.
+          }
+        </p>
+        <button type="button" (click)="signInRequested.emit()">Zaloguj się</button>
+      </div>
+    } @else if (session() === 'checking' || (listBusy() && totalCount() === null)) {
+      <p class="notice" role="status">Wczytujemy kolorowanki…</p>
+    } @else if (session() === 'failure' || (listError() && totalCount() === null)) {
+      <div class="notice">
+        <p role="alert">Nie udało się wczytać kolorowanek.</p>
+        <button type="button" (click)="session() === 'failure' ? checkSession() : retryList()">
+          Spróbuj ponownie
+        </button>
+      </div>
+    }
+
+    @if (totalCount() === 0) {
+      <div class="notice">
+        <p>Nie masz jeszcze zapisanych kolorowanek.</p>
+        <button type="button" (click)="returnHome()">Nagraj pomysł</button>
+      </div>
+    }
+    @if (items().length) {
+      <ul class="cards">
+        @for (item of items(); track item.id) {
+          <li>
+            <button
+              #card
+              class="card"
+              type="button"
+              [attr.aria-label]="
+                'Otwórz kolorowankę. ' + item.transcript + ' ' + date(item.createdAt)
+              "
+              (click)="open(item, card)"
+            >
+              @if (missingThumbnails().has(item.id)) {
+                <span class="thumbnail placeholder">Miniatura niedostępna</span>
+              } @else {
+                <img
+                  class="thumbnail"
+                  [src]="item.thumbnailUrl"
+                  width="256"
+                  height="384"
+                  loading="lazy"
+                  decoding="async"
+                  alt=""
+                  (error)="thumbnailFailed(item.id)"
+                />
+              }
+              <span class="caption">
+                <time [attr.datetime]="item.createdAt">{{ date(item.createdAt) }}</time>
+                <span class="transcript">{{ item.transcript }}</span>
+              </span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+    @if (totalCount() !== null && (items().length || totalCount() !== 0 || listError())) {
+      <div class="pagination">
+        <p #pageCount role="status" aria-atomic="true" tabindex="-1">
+          Wyświetlono {{ items().length }} z {{ totalCount() }}
+          @if (listBusy()) {
+            <span class="loading-page">Wczytujemy kolejne kolorowanki…</span>
+          }
+        </p>
+        @if (listError()) {
+          <p role="alert">Nie udało się wczytać kolorowanek.</p>
+          <button type="button" (click)="retryList()">Spróbuj ponownie</button>
+        } @else if (nextCursor()) {
+          <button type="button" (click)="loadMore()" [disabled]="listBusy()">Pokaż więcej</button>
+        } @else if (items().length < totalCount()!) {
+          <button type="button" (click)="refreshList()" [disabled]="listBusy()">
+            Odśwież historię
+          </button>
+        }
+      </div>
+    }
+  </section>
+
+  @if (selected(); as item) {
+    <section class="preview" aria-labelledby="preview-heading">
+      <div class="preview-details">
+        <button class="secondary back" type="button" (click)="returnToList()">
+          Wróć do historii
+        </button>
+        <h1 #previewHeading id="preview-heading" tabindex="-1">Podgląd kolorowanki</h1>
+        <time [attr.datetime]="item.createdAt">{{ date(item.createdAt) }}</time>
+        <p class="description">{{ item.transcript }}</p>
+      </div>
+      @if (previewUrl(); as url) {
+        <img
+          #image
+          class="print-image"
+          [class.loaded]="imageState() === 'loaded'"
+          [src]="url"
+          width="1024"
+          height="1536"
+          alt="Zapisana kolorowanka"
+          (load)="imageLoaded(image)"
+          (error)="imageFailed(image)"
+        />
+      }
+      <div class="preview-actions">
+        @switch (imageState()) {
+          @case ('loading') {
+            <p role="status">Wczytujemy kolorowankę…</p>
+          }
+          @case ('missing') {
+            <p role="alert">Zapisany obraz kolorowanki jest niedostępny.</p>
+          }
+          @case ('failure') {
+            <p role="alert">Nie udało się wczytać obrazu. Spróbuj ponownie.</p>
+            <button type="button" class="secondary" (click)="retryImage()">Spróbuj ponownie</button>
+          }
+        }
+        <div class="actions">
+          <button
+            type="button"
+            (click)="download()"
+            [disabled]="imageState() !== 'loaded' || downloading()"
+          >
+            Pobierz PNG
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            (click)="print()"
+            [disabled]="imageState() !== 'loaded' || printing()"
+          >
+            Drukuj
+          </button>
+        </div>
+        @if (actionMessage()) {
+          <p role="alert">{{ actionMessage() }}</p>
+        }
+      </div>
+    </section>
+  }
+</main>

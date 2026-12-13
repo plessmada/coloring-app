@@ -99,13 +99,15 @@ Every API process connected to the same database must use the same storage root.
 | `POST /api/generations` | Takes one nonempty multipart `audio` file up to 5 MiB. The browser records WebM/Opus and stops at 60 seconds. The backend sends the original audio bytes to OpenAI for transcription. Returns `202`, a relative `Location` and `Coloring-Owner: guest` or `account`. Anonymous submissions receive an HttpOnly guest cookie when needed. |
 | `GET /api/generations/{id}` | Current job state for the owner, with `imageUrl` on success or `errorCode` on failure. |
 | `GET /api/generations/{id}/image` | Approved PNG for the owner. Add `?download=true` for attachment. |
+| `GET /api/generations/history?cursor=…` | Account-only list of up to 12 owned successes, newest first. Returns `{ items, totalCount, nextCursor }`. Omit the cursor for the first page. |
+| `GET /api/generations/{id}/thumbnail` | Account-only 256 × 384 PNG derived in memory from the stored original. Returns `404 generation_unavailable` for ineligible results or unavailable files. |
 | `POST /api/auth/challenges` | Issues a code for `{ "email": "reviewer@example.test" }`. Returns `202` with `challengeId`, `expiresAt` and `resendAt`. Returns `429` with `Retry-After` during cooldown or `503` on delivery failure. |
 | `POST /api/auth/verify` | Verifies `{ challengeId, code }` and returns the verified email with the Secure, HttpOnly account cookie. |
 | `GET /api/auth/session` | Returns `{ authenticated: false }` or `{ authenticated: true, email }`. |
 | `POST /api/auth/logout` | Revokes the server-side session and expires the account cookie. Returns `204`. |
 | `POST /api/generations/{id}/claim` | Saves a successful guest result to the signed-in account. Returns `204` for the owner, `401` when signed out or the uniform `404` if unavailable. |
 
-Both health endpoints are anonymous, read-only, and send `Cache-Control: no-store`. The database check has a three-second deadline. Missing connection configuration fails startup with a non-secret diagnostic; temporary database failure leaves liveness available. Development OpenAPI is at `/openapi/v1.json`. Identity and generation responses use `Cache-Control: no-store`. Private reads return the same `404` for missing, expired and foreign results. Authentication mutations, recording submission and claims require the exact origin configured by `Frontend__Origin`, which defaults to `http://localhost:4200`. The account cookie expires seven days after verification, independently of the 24-hour guest cookie.
+Both health endpoints are anonymous, read-only, and send `Cache-Control: no-store`. The database check has a three-second deadline. Missing connection configuration fails startup with a non-secret diagnostic; temporary database failure leaves liveness available. Development OpenAPI is at `/openapi/v1.json`. Identity and generation responses use `Cache-Control: no-store`. Existing status and original image reads use the uniform `404` for missing, expired and foreign results. History and thumbnails return `401 sign_in_required` without a valid account session. A malformed cursor returns `400 invalid_cursor`, and a temporary history read failure returns `503 history_unavailable`. Authentication mutations, recording submission and claims require the exact origin configured by `Frontend__Origin`, which defaults to `http://localhost:4200`. The account cookie expires seven days after verification, independently of the 24-hour guest cookie.
 
 ## Verification
 
@@ -134,6 +136,8 @@ On Linux, use `npx playwright install --with-deps chromium` to install browser O
 
 Integration checks cover health, populated V3-to-V4 upgrade, guest ownership and expiry, upload bounds and byte-for-byte forwarding, concurrent claims, worker restart, failed publication and cleanup. Playwright records synthetic audio with Chromium’s MediaRecorder, submits it to the real API, and checks the preview, download, one-page A4 print layout, keyboard use and mobile viewport. Authentication checks cover concurrent issuance and verification, failed and delayed mail delivery, account isolation, idempotent claims, preservation of existing results, fixed session expiry and cookie replay after logout. The test hosts use isolated key rings and verifier keys, private files, a controlled AI provider and in-memory email delivery.
 
+History checks exercise PostgreSQL cursor ordering, counts, concurrent additions, authorization and PNG decoding. The browser suite covers returning sign-in, missing images, pagination and retries, Back and Forward, scroll and focus restoration, original downloads, A4 output and session changes.
+
 Apply formatting separately:
 
 ```sh
@@ -150,8 +154,18 @@ npm run format
 2. Open Mailpit on `http://127.0.0.1:8025`. Open the latest message for that address and paste its six digits into **Kod logowania**. Keep leading zeroes. A code lasts 10 minutes and permits five wrong guesses. The resend button becomes available after 60 seconds.
 3. Confirm that the verified address and **Wyloguj się** appear. Reload the page, then restart the API with the same configuration. The session should still be active. Select **Wyloguj się** and reload to verify that the session ended.
 4. While signed out, record a description and wait for the guest preview. Select **Zachowaj tę kolorowankę na swoim koncie**. Use **Anuluj** or the browser’s Back button to return to the same preview. Open the save action again, verify the email code and wait for **Kolorowanka zapisana na Twoim koncie**.
-5. Download the PNG again and confirm that the result is the same. Record another idea while signed in to create an account-owned result. Log out and confirm that the account preview disappears and recording is available as a guest. The current screen does not include an account history.
+5. Download the PNG again and confirm that the result is the same. Record another idea while signed in to create an account-owned result. Log out and confirm that the account preview disappears and recording is available as a guest.
 6. To check a delivery outage, stop only Mailpit with `docker compose stop mailpit`. Request a code for a different test address and check the delivery error. Start Mailpit with `docker compose start mailpit`, then retry after the cooldown. Guest recording and database readiness remain available during the outage.
+
+## Try account history on a return visit
+
+1. Follow the saving steps above to keep one guest page and create a second page while signed in. Sign out and open `http://localhost:4200/history`. Use **Zaloguj się** and verify the same address through Mailpit.
+2. Confirm that **Moje kolorowanki** shows the total. Check the original date, recognized description and portrait thumbnail on both cards. An account with more than 12 pages shows **Pokaż więcej** and the displayed count below the grid.
+3. Open an older card using the keyboard. Read the full description and choose **Pobierz PNG**. Compare the PNG with its original download. Choose **Drukuj** and check for one portrait A4 page containing only that image.
+4. Use browser Back to return to the same cards, count, scroll position and focused card. Use browser Forward to reopen it, then **Wróć do historii** and **Wróć do tworzenia**. Repeat in a narrow Chrome viewport.
+5. Sign out from the gallery or preview and use browser Back. The history offers sign-in again. Sign in with a different address to verify isolation and the empty state.
+
+History reads the same V4 rows and PNG files used before this feature. Preview, download and print all reuse the stored PNG.
 
 ## Live integration smoke test
 

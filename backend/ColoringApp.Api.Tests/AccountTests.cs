@@ -14,7 +14,7 @@ using Xunit;
 namespace ColoringApp.Api.Tests;
 
 [Collection("Foundation database")]
-public sealed class AccountTests(DatabaseFixture fixture)
+public sealed partial class AccountTests(DatabaseFixture fixture)
 {
     private const string Origin = "https://localhost:4200";
     private const string Auth = "/api/auth";

@@ -1,37 +1,9 @@
-import { randomUUID } from 'node:crypto';
-import { APIRequestContext, expect, Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { controls, emailAddress, enterEmail, verify } from './account';
 import { record, useSyntheticMicrophone } from './recording';
-
-const controls = 'http://127.0.0.1:5215';
-const emailAddress = () => `browser-${randomUUID()}@example.test`;
 
 // Email codes and cookies stay in memory, including on assertion failures.
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
-
-async function enterEmail(page: Page, email: string): Promise<void> {
-  const field = page.getByLabel('Adres e-mail');
-  await expect(field).toBeFocused();
-  await field.fill(email);
-  const challenge = page.waitForResponse('/api/auth/challenges');
-  await field.press('Enter');
-  expect((await challenge).status()).toBe(202);
-  await expect(page.getByLabel('Kod logowania')).toBeFocused();
-  await expect(page.getByRole('button', { name: /Wyślij kod ponownie/ })).toBeDisabled();
-}
-
-async function verify(page: Page, request: APIRequestContext): Promise<void> {
-  const delivered = await request.post(`${controls}/mail/latest`);
-  expect(delivered.ok()).toBe(true);
-  const { code } = (await delivered.json()) as { code: string };
-  const field = page.getByLabel('Kod logowania');
-  await field.evaluate((input: HTMLInputElement, value) => {
-    input.value = value;
-  }, code);
-  const verified = page.waitForResponse('/api/auth/verify');
-  await field.press('Enter');
-  expect((await verified).status()).toBe(200);
-  await expect(page.getByRole('button', { name: 'Wyloguj się' })).toBeEnabled();
-}
 
 test('standalone keyboard sign-in survives a fresh browser context and backend restart', async ({
   page,

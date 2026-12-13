@@ -32,8 +32,12 @@ export class AccountPanel implements OnInit {
   private readonly injector = inject(Injector);
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   private readonly accountButton = viewChild<ElementRef<HTMLButtonElement>>('accountButton');
+  private readonly historyButton = viewChild<ElementRef<HTMLButtonElement>>('historyButton');
   readonly showControls = input(true);
+  readonly historyVisible = input(false);
+  readonly historyAllowed = input(false);
   readonly loginOpened = output<void>();
+  readonly historyRequested = output<void>();
   readonly verified = output<{ email: string; saveId: string | null }>();
   readonly signedOut = output<void>();
   protected readonly email = this.account.email;
@@ -73,7 +77,7 @@ export class AccountPanel implements OnInit {
       .refresh()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.loading.set(false),
+        complete: () => this.loading.set(false),
         error: () => this.loading.set(false),
       });
   }
@@ -89,6 +93,19 @@ export class AccountPanel implements OnInit {
     this.saveId = saveId;
     this.location.go(loginPath, '', { openedFromHome: true });
     this.openForm(address);
+  }
+
+  showForHistory(): void {
+    if (this.open() || this.busy()) return;
+    this.location.replaceState(loginPath, '', { openedFromHistory: true });
+    this.openForm();
+  }
+
+  focusHistoryButton(): void {
+    afterNextRender(
+      { write: () => this.historyButton()?.nativeElement.focus() },
+      { injector: this.injector },
+    );
   }
 
   private isLoginPath(): boolean {
@@ -122,13 +139,16 @@ export class AccountPanel implements OnInit {
     );
   }
 
-  private returnHome(): void {
-    const state = this.location.getState() as { openedFromHome?: boolean } | null;
+  private returnHome(verified = false): void {
+    const state = this.location.getState() as {
+      openedFromHome?: boolean;
+      openedFromHistory?: boolean;
+    } | null;
     this.close();
     if (state?.openedFromHome) {
       this.location.back();
     } else {
-      this.location.replaceState('/');
+      this.location.replaceState(verified && state?.openedFromHistory ? '/history' : '/');
     }
   }
 
@@ -210,7 +230,7 @@ export class AccountPanel implements OnInit {
           this.busy.set(false);
           const saveId = this.saveId;
           this.opener = undefined;
-          this.returnHome();
+          this.returnHome(true);
           this.verified.emit({ email, saveId });
           this.focusAccountButton();
         },

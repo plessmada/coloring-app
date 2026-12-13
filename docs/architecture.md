@@ -131,7 +131,8 @@ Failed and rejected generations retain safe status metadata for 24 hours after c
 - The cookie carries an access identifier, not a local list of coloring pages. Do not persist guest history in the browser.
 - After the guest session expires, its unclaimed generations remain stored but are no longer accessible or claimable through that session.
 - Claiming a generation requires both valid access to the guest result and successful account authentication. Assign it atomically, without generating another image, and end access to that generation through the guest session.
-- Account history and download access are restricted to the owning account.
+- Account history is restricted to the owning account, which can retrieve its saved images through the existing access checks.
+- The account history API reads only owned successful rows. Each 12-item page and its total come from the same PostgreSQL snapshot, using a cursor on the original creation timestamp and UUID in descending order. Existing V4 rows are immediately available. Thumbnails are derived in memory from approved PNGs through private file storage and have a per-process concurrency limit. See [specification 004](specs/004-account-history.md) for the UI and endpoint contracts.
 
 ## Authentication
 

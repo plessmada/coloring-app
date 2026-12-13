@@ -67,6 +67,10 @@ export class GenerationService {
     return this.http.post<void>(`/api/generations/${id}/claim`, {}).pipe(timeout(8000));
   }
 
+  image(imageUrl: string): Observable<Blob> {
+    return this.http.get(imageUrl, { responseType: 'blob' }).pipe(timeout(15_000));
+  }
+
   download(imageUrl: string): Observable<HttpResponse<Blob>> {
     return this.http
       .get(`${imageUrl}?download=true`, { observe: 'response', responseType: 'blob' })

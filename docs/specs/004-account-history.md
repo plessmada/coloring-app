@@ -1,6 +1,6 @@
 # 004 — Account history
 
-**Status** · Approved by the user on 2026-12-13 with the addition of a displayed and total count.
+**Status** · Implemented on 2026-12-13. Approved by the user on 2026-12-13 with displayed and total counts.
 
 ## Goal and scope
 
@@ -59,3 +59,12 @@ The approved scope includes the dedicated history screen, displayed and total co
 2. Add the account-only thumbnail endpoint and verify access, image dimensions and missing-file handling.
 3. Connect Angular navigation, list, preview and existing result actions. Verify session changes and browser navigation.
 4. Run acceptance and regression checks, update local demonstration instructions and record verification results.
+
+## Verification record
+
+- PostgreSQL integration tests exercise accounts with 0, 1, 12, 13 and 25 saved entries, timestamp ties, a newer insertion, malformed cursors, scope isolation and recovery after a database timeout. They also verify the account-only PNG thumbnail, missing-file response and download of the unchanged original.
+- Browser tests exercise the returning-user journey, both counts, retry, refresh after an addition, Back and Forward, scroll and keyboard focus restoration, account switching and session expiry. They compare original PNG bytes and check that opening history leaves the controlled provider's call counts unchanged.
+- A separate Chrome review covered the desktop and narrow mobile layouts, a missing thumbnail and the native print preview. The preview contained one portrait page with the selected image and margins. Automated Chromium PDF checks verify the A4 dimensions and image-only output.
+- Local verification passed with 82 xUnit tests, 23 Vitest tests and 30 Playwright scenarios across desktop and mobile Chromium. Locked dependency restoration, production builds, lint and formatting checks also passed.
+
+Follow the [repeat-visit demonstration](../../README.md#try-account-history-on-a-return-visit) to verify the feature with locally saved images.

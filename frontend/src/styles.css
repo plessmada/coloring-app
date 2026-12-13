@@ -36,11 +36,31 @@ button:disabled {
 
 @page {
   size: A4 portrait;
-  margin: 12mm;
+  margin: 0;
 }
 
 @media print {
   :root {
     background: white;
+  }
+
+  /* Keep the image inset inside the page without browser margin headers and footers. */
+  body {
+    padding: 12mm;
+  }
+
+  :root .print-image:not(.loaded) {
+    display: none;
+  }
+
+  :root .print-image.loaded {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 186mm;
+    max-height: 272mm;
+    margin: 0 auto;
+    border: 0;
+    break-inside: avoid;
   }
 }

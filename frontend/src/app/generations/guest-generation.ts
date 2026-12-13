@@ -5,7 +5,9 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  computed,
   inject,
+  input,
   output,
   signal,
   viewChild,
@@ -13,6 +15,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AccountService } from '../authentication/account.service';
 import { GenerationService, GenerationStatus } from './generation.service';
+import { saveColoringPage } from './result-download';
 
 type State =
   | { kind: 'idle' | 'permission' | 'recording' | 'uploading' | 'checking' }
@@ -36,6 +39,7 @@ const technical = 'Problem techniczny przerwał tworzenie kolorowanki. Nagraj po
   host: { '(window:pagehide)': 'leavePage()' },
 })
 export class GuestGeneration {
+  readonly active = input(true);
   readonly saveRequested = output<string>();
   readonly signInRequested = output<string>();
   private readonly account = inject(AccountService);
@@ -51,6 +55,12 @@ export class GuestGeneration {
   protected readonly accountOwned = signal(false);
   protected readonly printing = signal(false);
   protected readonly downloadMessage = signal('');
+  readonly historyAllowed = computed(
+    () =>
+      !['permission', 'recording', 'uploading', 'waiting', 'checking'].includes(
+        this.state().kind,
+      ) && this.saveState() !== 'saving',
+  );
   private stream?: MediaStream;
   private recorder?: MediaRecorder;
   private elapsedTimer?: number;
@@ -186,7 +196,11 @@ export class GuestGeneration {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (accepted) => {
-          if (accepted.accountOwned && this.logoutCount !== logoutCount) {
+          if (
+            accepted.accountOwned &&
+            (this.logoutCount !== logoutCount ||
+              (ownerEmail && this.account.email() !== ownerEmail))
+          ) {
             this.state.set({ kind: 'idle' });
             this.focusPrimary();
             return;
@@ -289,15 +303,7 @@ export class GuestGeneration {
         next: (response) => {
           this.downloading.set(false);
           if (this.state() !== current || !response.body) return;
-          const link = document.createElement('a');
-          const objectUrl = URL.createObjectURL(response.body);
-          link.href = objectUrl;
-          link.download =
-            response.headers
-              .get('Content-Disposition')
-              ?.match(/kolorowanka-[\da-f]{32}\.png/i)?.[0] ?? 'kolorowanka.png';
-          link.click();
-          window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+          saveColoringPage(response);
         },
         error: (error: unknown) => {
           this.downloading.set(false);
@@ -321,7 +327,7 @@ export class GuestGeneration {
         next: (status) => {
           if (this.state() !== current) return;
           this.printing.set(false);
-          if (status.status === 'Succeeded') window.print();
+          if (status.status === 'Succeeded' && this.active()) window.print();
         },
         error: (error: unknown) => {
           if (this.state() !== current) return;
@@ -366,6 +372,12 @@ export class GuestGeneration {
       if (!['permission', 'recording', 'uploading'].includes(this.state().kind)) {
         this.state.set({ kind: 'idle' });
       }
+    }
+  }
+
+  onAccountChanged(email: string | null): void {
+    if (this.ownerEmail && this.ownerEmail !== email && this.state().kind !== 'sign-in') {
+      this.onSignedOut();
     }
   }
 

@@ -1,8 +1,10 @@
+using ColoringApp.Api.History;
+
 namespace ColoringApp.Api.Generations.Endpoints;
 
 internal static class GenerationEndpoints
 {
-    private const string BasePath = "/api/generations";
+    public const string BasePath = "/api/generations";
 
     public static void MapGenerationEndpoints(this WebApplication app)
     {
@@ -11,6 +13,7 @@ internal static class GenerationEndpoints
         endpoints.MapGet("/{id:guid}", GenerationStatusEndpoint.StatusAsync);
         endpoints.MapGet("/{id:guid}/image", GenerationImageEndpoint.ImageAsync);
         endpoints.MapPost("/{id:guid}/claim", GenerationClaimEndpoint.ClaimAsync);
+        endpoints.MapHistoryEndpoints();
     }
 
     public static string StatusUrl(Guid id) => $"{BasePath}/{id}";
