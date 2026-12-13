@@ -61,6 +61,7 @@ export class GuestGeneration {
   private ownerEmail?: string;
   private logoutCount = 0;
   private captureAttempt = 0;
+  private stateBeforeRecording?: State;
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -74,7 +75,6 @@ export class GuestGeneration {
 
     if (this.saveState() === 'saving') return;
 
-    this.clearJob();
     if (!window.isSecureContext) {
       this.fail('Otwórz aplikację przez HTTPS albo na localhost, aby użyć mikrofonu.');
       return;
@@ -88,6 +88,7 @@ export class GuestGeneration {
       return;
     }
 
+    this.stateBeforeRecording = this.state();
     this.state.set({ kind: 'permission' });
     const attempt = ++this.captureAttempt;
     try {
@@ -157,11 +158,22 @@ export class GuestGeneration {
   leavePage(): void {
     if (['recording', 'permission'].includes(this.state().kind)) {
       this.cancelCapture();
-      this.state.set({ kind: 'idle' });
+      this.imageLoaded.set(false);
+      this.printing.set(false);
+      this.state.set(
+        this.stateBeforeRecording ? { ...this.stateBeforeRecording } : { kind: 'idle' },
+      );
+      this.stateBeforeRecording = undefined;
     }
   }
 
+  protected cancelRecording(): void {
+    this.leavePage();
+    this.focusPrimary();
+  }
+
   private submit(audio: Blob): void {
+    this.clearJob();
     if (!audio.size) {
       this.fail('Nagranie jest puste. Nagraj pomysł jeszcze raz.');
       return;
@@ -351,7 +363,9 @@ export class GuestGeneration {
     this.logoutCount++;
     if (this.accountOwned() || ['saving', 'retry'].includes(this.saveState())) {
       this.clearJob();
-      this.state.set({ kind: 'idle' });
+      if (!['permission', 'recording', 'uploading'].includes(this.state().kind)) {
+        this.state.set({ kind: 'idle' });
+      }
     }
   }
 
@@ -416,6 +430,7 @@ export class GuestGeneration {
   private clearJob(): void {
     window.clearTimeout(this.pollTimer);
     this.statusUrl = undefined;
+    this.stateBeforeRecording = undefined;
     this.generationId = undefined;
     this.ownerEmail = undefined;
     this.accountOwned.set(false);

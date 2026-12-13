@@ -20,8 +20,8 @@ The first release is a working, publicly accessible web application for a univer
 - Provide a responsive web interface for phones and computers.
 - Support Polish UI text and Polish spoken descriptions only.
 - Allow both guests and authenticated users to generate coloring pages.
-- Accept descriptions through voice recording only, with explicit start and stop controls.
-- Automatically submit the recording to the backend when recording stops.
+- Accept descriptions through voice recording only, with explicit start, stop and cancel controls.
+- Submit completed recordings automatically. Cancel discards the current recording locally and restores the previous screen.
 - Transcribe, validate the content, enrich the description, and generate a coloring page without requiring transcript confirmation or editing.
 - Reject vulgar content, sexual content, graphic violence, and other content inappropriate for children before image generation. Child-friendly fantasy subjects such as monsters, dragons, knights, and dinosaurs are allowed.
 - Preserve the child's intended subject when enriching the description. Optimize the prompt for clear outlines, a white background, and no shading.

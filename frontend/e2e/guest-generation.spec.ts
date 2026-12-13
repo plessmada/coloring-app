@@ -42,6 +42,28 @@ test('records, previews, downloads and prints, and denies a second guest who has
   await expect(preview).toHaveJSProperty('naturalWidth', 1024);
   await expect(preview).toHaveJSProperty('naturalHeight', 1536);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const submissions: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/generations' && request.method() === 'POST') {
+      submissions.push(request.url());
+    }
+  });
+  await page.locator('html').evaluate((element) => {
+    delete element.dataset['microphoneReleased'];
+  });
+  await page.getByRole('button', { name: 'Nagraj kolejny pomysł' }).click();
+  await expect(page.getByRole('button', { name: 'Zatrzymaj nagrywanie' })).toBeFocused();
+  await expect(page.getByText('1 / 60 s')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Anuluj', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('data-microphone-released', 'true');
+  await expect(heading).toBeFocused();
+  await expect(preview).toHaveAttribute('src', `/api/generations/${id}/image`);
+  await expect(preview).toHaveJSProperty('naturalWidth', 1024);
+  expect(submissions).toHaveLength(0);
+
   await page.screenshot({ path: testInfo.outputPath('guest-result.png'), fullPage: true });
 
   await page.keyboard.press('Tab');

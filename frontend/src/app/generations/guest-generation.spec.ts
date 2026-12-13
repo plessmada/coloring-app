@@ -30,6 +30,11 @@ describe('Guest recording lifecycle', () => {
   const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
   const button = () => (fixture.nativeElement as HTMLElement).querySelector('button');
 
+  const control = (label: string) =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (element) => element.textContent.trim() === label,
+    );
+
   beforeEach(() => {
     vi.stubGlobal('isSecureContext', true);
     vi.stubGlobal('MediaRecorder', TestRecorder);
@@ -107,6 +112,56 @@ describe('Guest recording lifecycle', () => {
     fixture.detectChanges();
     expect(stopTrack).toHaveBeenCalledOnce();
     expect(button()?.textContent).toContain('Nagraj pomysł');
+    http.expectNone('/api/generations');
+  });
+
+  it('discards a cancelled recording and lets the next recording submit normally', async () => {
+    vi.useFakeTimers();
+    await record();
+    const cancel = control('Anuluj')!;
+    cancel.click();
+    fixture.detectChanges();
+
+    expect(stopTrack).toHaveBeenCalledOnce();
+    expect(control('Nagraj pomysł')).toBeTruthy();
+    vi.advanceTimersByTime(60_000);
+    http.expectNone('/api/generations');
+
+    await record();
+    expect(fixture.nativeElement.textContent).toContain('0 / 60 s');
+    control('Zatrzymaj nagrywanie')!.click();
+    const upload = http.expectOne('/api/generations');
+    expect(upload.request.method).toBe('POST');
+    upload.error(new ProgressEvent('error'));
+  });
+
+  it('keeps an account preview private when logout is followed by recording cancellation', async () => {
+    vi.useFakeTimers();
+    await record();
+    control('Zatrzymaj nagrywanie')!.click();
+    http.expectOne('/api/generations').flush(
+      { id: job, status: 'Pending' },
+      {
+        status: 202,
+        statusText: 'Accepted',
+        headers: { Location: statusUrl, 'Coloring-Owner': 'account' },
+      },
+    );
+    vi.advanceTimersByTime(3000);
+    http
+      .expectOne(statusUrl)
+      .flush({ id: job, status: 'Succeeded', imageUrl: `${statusUrl}/image` });
+    fixture.detectChanges();
+
+    control('Nagraj kolejny pomysł')!.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+    fixture.componentInstance.onSignedOut();
+    control('Anuluj')!.click();
+    fixture.detectChanges();
+
+    expect(control('Nagraj pomysł')).toBeTruthy();
+    expect((fixture.nativeElement as HTMLElement).querySelector('img')).toBeNull();
     http.expectNone('/api/generations');
   });
 

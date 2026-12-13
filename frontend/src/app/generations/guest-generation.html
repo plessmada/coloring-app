@@ -52,7 +52,10 @@
         <span class="recording-dot" aria-hidden="true"></span>
         {{ seconds() }} / 60 s
       </p>
-      <button #primary type="button" (click)="stopRecording()">Zatrzymaj nagrywanie</button>
+      <div class="actions">
+        <button #primary type="button" (click)="stopRecording()">Zatrzymaj nagrywanie</button>
+        <button type="button" class="secondary" (click)="cancelRecording()">Anuluj</button>
+      </div>
     }
     @case ('retry') {
       <button #primary type="button" (click)="retryStatus()">Sprawdź ponownie</button>

@@ -155,6 +155,8 @@ npm run format
 
 ## Live integration smoke test
 
+To check recording cancellation, select **Nagraj pomysł**, then **Anuluj**. Verify that the microphone is released and the previous screen is restored. Repeat the check from an existing preview, then start a fresh recording.
+
 Use a non-personal sample spoken by an adult. In desktop Chrome on `http://localhost:4200`, record “Smok czyta książkę rycerzowi”, then stop. Check that the microphone is released and that exactly one approved preview appears. Check that the picture shows the requested subject and has black outlines, a white background and no shading. Download the PNG and confirm it is **1024 × 1536**. Open **Drukuj** and check the browser preview for one portrait A4 page with margins and just the picture. Record the elapsed time from stop to preview, the model IDs and the outcome from the safe API logs.
 
 | Operation | Default model | Configuration override |
