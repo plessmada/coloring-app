@@ -90,11 +90,12 @@ Local foundation → guest generation → accounts and claiming → history → 
 
 **Goal:** Make saved coloring pages useful on later visits.
 
-**Scope:** The current user's successful generations, with thumbnails, dates, and recognized descriptions; opening, downloading, and reprinting stored images.
+**Scope:** Browse the current user's successful generations with thumbnails, dates, recognized descriptions and a count of displayed and total entries. Open, download and reprint stored images.
 
 **Completion criteria:**
 
 - A user sees only their own successful generations, including claimed guest results and later authenticated generations.
+- The user can see how many coloring pages are displayed and how many are saved on the account.
 - Results remain available after signing in again.
 - Opening, downloading, and printing use stored images without another AI generation call.
 - Empty history and relevant error/access states are handled.
@@ -120,7 +121,9 @@ Local foundation → guest generation → accounts and claiming → history → 
 
 The foundation is implemented in commit `caccd62`. Review on 2026-11-16 confirmed successful backend and frontend builds, 9 backend tests, 9 frontend tests, and 4 Chromium scenarios. Hosted GitHub Actions verification remains pending in the available evidence, as recorded in [specification 001](specs/001-project-foundation.md).
 
-The [stage 2 guest generation flow](specs/002-guest-voice-to-coloring.md) was implemented in `7c2824a`. The current backend uses the OpenAI .NET SDK and local private storage. The user approved [specification 003 for email sign-in and saving the current result](specs/003-email-sign-in-and-saving.md) on 2026-11-21. Implementing stage 3 is the next task.
+The [stage 2 guest generation flow](specs/002-guest-voice-to-coloring.md) was implemented in `7c2824a`. The current backend uses the OpenAI .NET SDK and local private storage. [Stage 3 email sign-in and saving the current result](specs/003-email-sign-in-and-saving.md) was implemented in `084e342`, followed by the dedicated login screen and recording cancellation.
+
+The user approved [specification 004 for account history](specs/004-account-history.md) on 2026-12-13 with displayed and total counts. The next task is to implement stage 4.
 
 ## Readiness and open decisions
 
