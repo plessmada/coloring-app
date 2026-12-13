@@ -1,3 +1,4 @@
+import { provideLocationMocks } from '@angular/common/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -20,15 +21,15 @@ describe('Foundation screen', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideLocationMocks()],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(App);
     fixture.detectChanges();
+    http.expectOne('/api/auth/session').flush({ authenticated: false });
   });
 
   afterEach(() => {
-    http.match('/api/auth/session').forEach((request) => request.flush({ authenticated: false }));
     http.verify();
     vi.useRealTimers();
   });
@@ -36,17 +37,18 @@ describe('Foundation screen', () => {
   it('shows the title and loading state while exactly one request is pending', () => {
     expect(text()).toContain('ColoringApp');
     expect(text()).toContain('Twoje pomysły zamienimy w kolorowanki.');
-    expect(text()).toContain('Sprawdzamy gotowość aplikacji…');
+    expect(text()).toContain('Łączymy się z aplikacją…');
     expect(button()).toBeNull();
     const request = http.expectOne('/api/health/ready');
     expect(request.request.method).toBe('GET');
     request.flush(ready);
   });
 
-  it('shows readiness without polling', () => {
+  it('shows generation controls after a single readiness check', () => {
     http.expectOne('/api/health/ready').flush(ready);
     fixture.detectChanges();
-    expect(text()).toContain('Aplikacja jest gotowa.');
+    expect(text()).not.toContain('Aplikacja jest gotowa.');
+    expect(fixture.nativeElement.querySelector('.readiness')).toBeNull();
     expect(button()?.textContent).toContain('Nagraj pomysł');
     http.expectNone('/api/health/ready');
   });
@@ -72,13 +74,14 @@ describe('Foundation screen', () => {
     fixture.detectChanges();
     button()?.click();
     fixture.detectChanges();
-    expect(text()).toContain('Sprawdzamy gotowość aplikacji…');
+    expect(text()).toContain('Łączymy się z aplikacją…');
     expect(button()?.disabled).toBe(true);
     // A direct event also exercises the pending guard, independently of native disabled behavior.
     button()?.dispatchEvent(new Event('click'));
     http.expectOne('/api/health/ready').flush(ready);
     fixture.detectChanges();
-    expect(text()).toContain('Aplikacja jest gotowa.');
+    expect(text()).not.toContain('Aplikacja jest gotowa.');
+    expect(fixture.nativeElement.querySelector('.readiness')).toBeNull();
     expect(button()?.textContent).toContain('Nagraj pomysł');
   });
 
@@ -92,7 +95,8 @@ describe('Foundation screen', () => {
     button()?.click();
     http.expectOne('/api/health/ready').flush(ready);
     fixture.detectChanges();
-    expect(text()).toContain('Aplikacja jest gotowa.');
+    expect(text()).not.toContain('Aplikacja jest gotowa.');
+    expect(fixture.nativeElement.querySelector('.readiness')).toBeNull();
   });
 
   it('shows the failure state when a retry exceeds the five-second deadline', () => {

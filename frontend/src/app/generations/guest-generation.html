@@ -94,7 +94,7 @@
           type="button"
           class="secondary"
           (click)="startRecording()"
-          [disabled]="savingSignIn() || saveState() === 'saving'"
+          [disabled]="saveState() === 'saving'"
         >
           Nagraj kolejny pomysł
         </button>
@@ -103,12 +103,7 @@
         @switch (saveState()) {
           @case ('available') {
             @if (!accountOwned() && imageLoaded()) {
-              <button
-                type="button"
-                class="secondary"
-                (click)="requestSave()"
-                [disabled]="savingSignIn()"
-              >
+              <button type="button" class="secondary" (click)="requestSave()">
                 Zachowaj tę kolorowankę na swoim koncie
               </button>
             }
@@ -121,14 +116,7 @@
           }
           @case ('retry') {
             <p>Nie udało się zapisać kolorowanki.</p>
-            <button
-              type="button"
-              class="secondary"
-              (click)="requestSave()"
-              [disabled]="savingSignIn()"
-            >
-              Ponów zapis
-            </button>
+            <button type="button" class="secondary" (click)="requestSave()">Ponów zapis</button>
           }
           @case ('expired') {
             <p>Dostęp do tej kolorowanki wygasł</p>

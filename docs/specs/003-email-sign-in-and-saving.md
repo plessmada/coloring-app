@@ -10,10 +10,10 @@ At `b956652`, the [guest flow](002-guest-voice-to-coloring.md) already supports 
 
 ## User experience
 
-1. “Zaloguj się” opens the email form. The save action below a successful guest preview opens the same form and keeps the current generation ID in page memory. Cancel returns to the current screen. Signing in from the header alone leaves guest pages unassigned.
-2. Show the destination address and a single code input that supports paste and leading zeroes. Offer “Wyślij kod ponownie” after 60 seconds and “Zmień adres”. Explain invalid input, incorrect or expired codes, exhausted attempts and temporary delivery errors in Polish. Keep the preview available during recoverable failures. Neither the sign-in form nor account controls appear on the printed page.
+1. “Zaloguj się” in the top-right corner opens the dedicated login and registration screen at `/login`. The save action below a successful guest preview opens the same screen and keeps the current generation ID in page memory. Cancel and browser Back return to the originating screen. Signing in from the header alone leaves guest pages unassigned.
+2. Show the destination address and a single code input that supports paste and leading zeroes. Offer “Wyślij kod ponownie” after 60 seconds and “Zmień adres”. Explain invalid input, incorrect or expired codes, exhausted attempts and temporary delivery errors in Polish. Preserve the preview so the user can return to it after a recoverable failure. Neither the sign-in form nor account controls appear on the printed page.
 3. Successful verification signs the user in. In the save flow, immediately claim the selected result and show “Kolorowanka zapisana na Twoim koncie” only after the server confirms ownership. A transient claim failure leaves the user signed in and offers “Ponów zapis”. Expired guest access instead shows “Dostęp do tej kolorowanki wygasł”. A fresh login never bulk-imports other guest results.
-4. Restore signed-in state when the app opens. Show the verified address and “Wyloguj się”. Logout clears account-only previews, pending save intent and cached account state. Guest recording remains available. Expiry during an account-owned job offers sign-in again to reopen that job with the same account.
+4. Restore signed-in state when the app opens. Show the verified address and “Wyloguj się” in the top-right corner of the home screen. Logout clears account-only previews, pending save intent and cached account state. Guest recording remains available. Expiry during an account-owned job offers sign-in again to reopen that job with the same account.
 
 ## API contract
 

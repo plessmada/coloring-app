@@ -1,6 +1,15 @@
 :host {
   display: block;
-  margin-bottom: 1rem;
+}
+
+:host(.login-open) {
+  display: grid;
+  flex: 1;
+  place-items: center;
+}
+
+.toolbar {
+  text-align: right;
 }
 
 .account,
@@ -18,7 +27,6 @@
 
 .panel {
   width: min(100%, 30rem);
-  margin: 0.75rem auto 0;
   padding: clamp(1rem, 5vw, 1.65rem);
   border: 1px solid #e5dccb;
   border-radius: 1.25rem;
@@ -26,9 +34,9 @@
   text-align: left;
 }
 
-h2 {
+h1 {
   margin: 0 0 0.75rem;
-  font-size: 1.35rem;
+  font-size: clamp(1.35rem, 5vw, 1.75rem);
 }
 
 p {
@@ -65,12 +73,6 @@ input:focus-visible {
 
 .message {
   color: #842b1c;
-}
-
-@media (max-width: 420px) {
-  .account {
-    justify-content: center;
-  }
 }
 
 @media print {

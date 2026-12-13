@@ -1,11 +1,13 @@
 :host {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   min-height: 100svh;
-  place-items: center;
-  padding: 2rem 1.25rem;
+  padding: 1rem clamp(1rem, 3vw, 2rem) 2rem;
 }
 main {
   width: min(100%, 40rem);
+  margin: auto;
+  padding-top: 1.5rem;
   text-align: center;
 }
 .brand-mark {
@@ -56,10 +58,6 @@ h1 {
   font-size: 1.25rem;
   font-weight: 700;
 }
-.status-symbol.ready {
-  color: #355c43;
-  background: #e3eee1;
-}
 p[role='status'] {
   margin: 0.85rem auto 0;
   max-width: 28rem;
@@ -87,34 +85,17 @@ button {
   }
 }
 
-.readiness.ready {
-  min-height: 0;
-  padding: 0;
-  margin: -1.5rem 0 1rem;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.readiness.ready .status-symbol {
-  display: none;
-}
-
-.readiness.ready p {
-  margin: 0 auto;
-  font-size: 0.875rem;
-  color: #4b6554;
-}
-
 @media print {
   :host,
   main {
     display: block;
     width: auto;
     min-height: 0;
+    margin: 0;
     padding: 0;
   }
 
+  main[hidden],
   header,
   .readiness {
     display: none;

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AccountPanel } from './authentication/account-panel';
 import { GuestGeneration } from './generations/guest-generation';
@@ -16,6 +16,7 @@ export class App implements OnInit {
   private readonly health = inject(HealthService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly state = signal<ReadinessState>('loading');
+  protected readonly generation = viewChild(GuestGeneration);
   protected readonly retryVisible = signal(false);
   private pending = false;
 

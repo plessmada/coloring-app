@@ -1,4 +1,11 @@
-<main>
+<app-account-panel
+  #account
+  [showControls]="state() === 'ready'"
+  (loginOpened)="generation()?.leavePage()"
+  (verified)="generation()?.onVerified($event)"
+  (signedOut)="generation()?.onSignedOut()"
+/>
+<main [hidden]="account.loginVisible()">
   <header>
     <div class="brand-mark" aria-hidden="true">
       <svg viewBox="0 0 64 64" fill="none">
@@ -21,55 +28,36 @@
     <h1>ColoringApp</h1>
     <p class="introduction">Twoje pomysły zamienimy w kolorowanki.</p>
   </header>
-  <section
-    class="readiness"
-    [class.ready]="state() === 'ready'"
-    aria-label="Gotowość aplikacji"
-    [attr.aria-busy]="state() === 'loading'"
-  >
-    <div class="status-symbol" [class.ready]="state() === 'ready'" aria-hidden="true">
-      @switch (state()) {
-        @case ('loading') {
-          <span class="spinner"></span>
-        }
-        @case ('ready') {
-          <span>✓</span>
-        }
-        @case ('failure') {
-          <span>!</span>
-        }
-      }
-    </div>
-    <p role="status" aria-live="polite" aria-atomic="true">
-      @switch (state()) {
-        @case ('loading') {
-          Sprawdzamy gotowość aplikacji…
-        }
-        @case ('ready') {
-          Aplikacja jest gotowa.
-        }
-        @case ('failure') {
-          Nie udało się połączyć z aplikacją. Spróbuj ponownie.
-        }
-      }
-    </p>
-    @if (retryVisible()) {
-      <button type="button" (click)="checkReadiness()" [disabled]="state() === 'loading'">
-        Spróbuj ponownie
-      </button>
-    }
-  </section>
   @if (state() === 'ready') {
-    <app-account-panel
-      #account
-      (verified)="generation.onVerified($event)"
-      (signedOut)="generation.onSignedOut()"
-    />
     <app-guest-generation
-      #generation
-      [savingSignIn]="account.saving()"
       (saveRequested)="account.show($event)"
       (signInRequested)="account.show(null, $event)"
     />
+  } @else {
+    <section
+      class="readiness"
+      aria-label="Połączenie z aplikacją"
+      [attr.aria-busy]="state() === 'loading'"
+    >
+      <div class="status-symbol" aria-hidden="true">
+        @if (state() === 'loading') {
+          <span class="spinner"></span>
+        } @else {
+          <span>!</span>
+        }
+      </div>
+      <p role="status" aria-live="polite" aria-atomic="true">
+        @if (state() === 'loading') {
+          Łączymy się z aplikacją…
+        } @else {
+          Nie udało się połączyć z aplikacją. Spróbuj ponownie.
+        }
+      </p>
+      @if (retryVisible()) {
+        <button type="button" (click)="checkReadiness()" [disabled]="state() === 'loading'">
+          Spróbuj ponownie
+        </button>
+      }
+    </section>
   }
 </main>

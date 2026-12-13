@@ -13,7 +13,7 @@ test('reaches readiness through Angular, the API, and migrated PostgreSQL', asyn
     database: 'ok',
   });
   await expect(page.getByRole('heading', { level: 1, name: 'ColoringApp' })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Aplikacja jest gotowa.');
+  await expect(page.locator('.readiness')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Nagraj pomysł' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('foundation-ready.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
@@ -54,12 +54,12 @@ test('announces failure and supports a keyboard retry without duplicate requests
   });
   expect(await retry.evaluate((button) => getComputedStyle(button).outlineStyle)).not.toBe('none');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('status')).toHaveText('Sprawdzamy gotowość aplikacji…');
+  await expect(page.getByRole('status')).toHaveText('Łączymy się z aplikacją…');
   await expect(retry).toBeDisabled();
   await page.keyboard.press('Enter');
   expect(requests).toBe(2);
   completeRetry?.();
-  await expect(page.getByRole('status')).toHaveText('Aplikacja jest gotowa.');
+  await expect(page.locator('.readiness')).toHaveCount(0);
   expect(requests).toBe(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,

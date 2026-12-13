@@ -6,7 +6,6 @@ import {
   Injector,
   afterNextRender,
   inject,
-  input,
   output,
   signal,
   viewChild,
@@ -37,7 +36,6 @@ const technical = 'Problem techniczny przerwał tworzenie kolorowanki. Nagraj po
   host: { '(window:pagehide)': 'leavePage()' },
 })
 export class GuestGeneration {
-  readonly savingSignIn = input(false);
   readonly saveRequested = output<string>();
   readonly signInRequested = output<string>();
   private readonly account = inject(AccountService);
@@ -74,7 +72,7 @@ export class GuestGeneration {
   protected async startRecording(): Promise<void> {
     if (!['idle', 'error', 'result', 'sign-in'].includes(this.state().kind)) return;
 
-    if (this.savingSignIn() || this.saveState() === 'saving') return;
+    if (this.saveState() === 'saving') return;
 
     this.clearJob();
     if (!window.isSecureContext) {
@@ -156,7 +154,7 @@ export class GuestGeneration {
     this.releaseMicrophone();
   }
 
-  protected leavePage(): void {
+  leavePage(): void {
     if (['recording', 'permission'].includes(this.state().kind)) {
       this.cancelCapture();
       this.state.set({ kind: 'idle' });

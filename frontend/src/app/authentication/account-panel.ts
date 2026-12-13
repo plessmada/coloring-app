@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -7,29 +8,37 @@ import {
   OnInit,
   afterNextRender,
   inject,
-  computed,
+  input,
   output,
   signal,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, takeUntil } from 'rxjs';
 import { AccountService, Challenge, problemCode } from './account.service';
+
+const loginPath = '/login';
 
 @Component({
   selector: 'app-account-panel',
   templateUrl: './account-panel.html',
   styleUrl: './account-panel.css',
+  host: { '[class.login-open]': 'loginVisible()' },
 })
 export class AccountPanel implements OnInit {
   private readonly account = inject(AccountService);
+  private readonly location = inject(Location);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   private readonly accountButton = viewChild<ElementRef<HTMLButtonElement>>('accountButton');
+  readonly showControls = input(true);
+  readonly loginOpened = output<void>();
   readonly verified = output<{ email: string; saveId: string | null }>();
   readonly signedOut = output<void>();
   protected readonly email = this.account.email;
-  protected readonly open = signal(false);
+  private readonly open = signal(this.isLoginPath());
+  readonly loginVisible = this.open.asReadonly();
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
   protected readonly challenge = signal<Challenge | null>(null);
@@ -37,8 +46,8 @@ export class AccountPanel implements OnInit {
   protected readonly challengeClosed = signal(false);
   protected readonly message = signal('');
   protected address = '';
-  private readonly saveId = signal<string | null>(null);
-  readonly saving = computed(() => this.open() && this.saveId() !== null);
+  private readonly loginClosed = new Subject<void>();
+  private saveId: string | null = null;
   private opener?: HTMLElement;
   private readonly cooldowns = new Map<string, number>();
   private timer?: number;
@@ -48,6 +57,18 @@ export class AccountPanel implements OnInit {
   }
 
   ngOnInit(): void {
+    const history = this.location.subscribe(() => {
+      if (this.isLoginPath() === this.open()) return;
+      if (this.isLoginPath()) {
+        this.openForm();
+      } else {
+        this.close();
+        this.restoreFocus();
+      }
+    });
+    this.destroyRef.onDestroy(() => history.unsubscribe());
+    if (this.open()) this.openForm();
+
     this.account
       .refresh()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -58,35 +79,57 @@ export class AccountPanel implements OnInit {
   }
 
   show(saveId: string | null = null, address = ''): void {
-    if (this.busy() || this.loading()) return;
+    if (this.open() || this.busy() || this.loading()) return;
     if (saveId && this.email()) {
       this.verified.emit({ email: this.email()!, saveId });
       return;
     }
     this.opener =
       document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-    this.saveId.set(saveId);
+    this.saveId = saveId;
+    this.location.go(loginPath, '', { openedFromHome: true });
+    this.openForm(address);
+  }
+
+  private isLoginPath(): boolean {
+    return this.location.path().split('?')[0] === loginPath;
+  }
+
+  private openForm(address = ''): void {
     this.address = address;
-    this.challenge.set(null);
-    this.challengeClosed.set(false);
-    this.message.set('');
     this.open.set(true);
+    this.message.set('');
     this.updateCountdown();
-    window.clearInterval(this.timer);
     this.timer = window.setInterval(() => this.updateCountdown(), 1000);
+    this.loginOpened.emit();
     this.focusField();
   }
 
   protected cancel(): void {
     if (this.busy()) return;
-    this.close();
+    this.returnHome();
+    this.restoreFocus();
+  }
+
+  private restoreFocus(): void {
+    const opener = this.opener;
+    this.opener = undefined;
     afterNextRender(
       {
-        write: () =>
-          (this.opener?.isConnected ? this.opener : this.accountButton()?.nativeElement)?.focus(),
+        write: () => (opener?.isConnected ? opener : this.accountButton()?.nativeElement)?.focus(),
       },
       { injector: this.injector },
     );
+  }
+
+  private returnHome(): void {
+    const state = this.location.getState() as { openedFromHome?: boolean } | null;
+    this.close();
+    if (state?.openedFromHome) {
+      this.location.back();
+    } else {
+      this.location.replaceState('/');
+    }
   }
 
   protected changeAddress(): void {
@@ -98,7 +141,7 @@ export class AccountPanel implements OnInit {
 
   protected requestCode(event?: Event): void {
     event?.preventDefault();
-    if (this.busy()) return;
+    if (this.loading() || this.busy()) return;
     this.address = this.address.trim();
     if (!this.address || this.address.length > 254) {
       this.message.set('Wpisz poprawny adres e-mail.');
@@ -111,7 +154,7 @@ export class AccountPanel implements OnInit {
     this.message.set('');
     this.account
       .requestCode(this.address)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(takeUntil(this.loginClosed), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (response) => {
           const challenge = response.body!;
@@ -161,12 +204,13 @@ export class AccountPanel implements OnInit {
     this.message.set('');
     this.account
       .verify(challenge.challengeId, code)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(takeUntil(this.loginClosed), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ email }) => {
           this.busy.set(false);
-          const saveId = this.saveId();
-          this.close();
+          const saveId = this.saveId;
+          this.opener = undefined;
+          this.returnHome();
           this.verified.emit({ email, saveId });
           this.focusAccountButton();
         },
@@ -203,7 +247,6 @@ export class AccountPanel implements OnInit {
         next: () => {
           this.busy.set(false);
           this.cooldowns.clear();
-          this.close();
           this.signedOut.emit();
           this.focusAccountButton();
         },
@@ -235,10 +278,13 @@ export class AccountPanel implements OnInit {
 
   private close(): void {
     window.clearInterval(this.timer);
+    this.loginClosed.next();
     this.open.set(false);
+    this.busy.set(false);
     this.challenge.set(null);
+    this.challengeClosed.set(false);
     this.address = '';
-    this.saveId.set(null);
+    this.saveId = null;
     this.message.set('');
   }
 

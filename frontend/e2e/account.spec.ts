@@ -42,12 +42,22 @@ test('standalone keyboard sign-in survives a fresh browser context and backend r
   await page.goto('/');
   const login = page.getByRole('button', { name: 'Zaloguj się', exact: true });
   await expect(login).toBeEnabled();
+  const loginPosition = await login.boundingBox();
+  const homeHeading = await page.getByRole('heading', { name: 'ColoringApp' }).boundingBox();
+  expect(loginPosition!.y).toBeLessThan(homeHeading!.y);
+  expect(loginPosition!.x + loginPosition!.width / 2).toBeGreaterThan(
+    page.viewportSize()!.width / 2,
+  );
   await page.keyboard.press('Tab');
   await expect(login).toBeFocused();
   await login.press('Enter');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('heading', { name: 'ColoringApp' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Nagraj pomysł' })).toBeHidden();
   await enterEmail(page, email);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await verify(page, request);
+  await expect(page).toHaveURL(/\/$/);
   const accountCookie = (await page.context().cookies()).find(
     ({ name }) => name === 'coloring_account',
   );
@@ -76,6 +86,17 @@ test('standalone keyboard sign-in survives a fresh browser context and backend r
   }
 });
 
+test('a direct login link opens the dedicated screen and can return home', async ({ page }) => {
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: 'Zaloguj się przez e-mail' })).toBeVisible();
+  await expect(page.getByLabel('Adres e-mail')).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Nagraj pomysł' })).toBeHidden();
+  await page.getByRole('button', { name: 'Anuluj' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('button', { name: 'Nagraj pomysł' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Zaloguj się', exact: true })).toBeFocused();
+});
+
 test('save CTA retains the preview, retries an error and claims only the selected page', async ({
   page,
   request,
@@ -91,14 +112,12 @@ test('save CTA retains the preview, retries an error and claims only the selecte
   const save = page.getByRole('button', { name: 'Zachowaj tę kolorowankę na swoim koncie' });
   await save.click();
   await expect(page.getByLabel('Adres e-mail')).toBeFocused();
-  await expect(preview).toBeVisible();
-  await page.emulateMedia({ media: 'print' });
-  await expect(page.getByLabel('Adres e-mail')).toBeHidden();
-  await expect(page.getByRole('button')).toHaveCount(0);
-  await expect(preview).toBeVisible();
-  await page.emulateMedia({ media: 'screen' });
-  await page.getByLabel('Adres e-mail').press('Escape');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(preview).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
   await expect(save).toBeFocused();
+  await expect(preview).toHaveJSProperty('naturalWidth', 1024);
   await expect(page.getByLabel('Adres e-mail')).toHaveCount(0);
   await save.press('Enter');
 
@@ -122,6 +141,7 @@ test('save CTA retains the preview, retries an error and claims only the selecte
     await verify(page, request);
     const retry = page.getByRole('button', { name: 'Ponów zapis' });
     await expect(retry).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
     await expect(preview).toBeVisible();
     await expect(page.getByText('Kolorowanka zapisana na Twoim koncie')).toHaveCount(0);
     await retry.click();

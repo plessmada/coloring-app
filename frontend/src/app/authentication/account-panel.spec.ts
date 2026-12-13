@@ -1,3 +1,5 @@
+import { Location } from '@angular/common';
+import { provideLocationMocks } from '@angular/common/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -43,7 +45,7 @@ describe('Account panel', () => {
     vi.setSystemTime(now);
     TestBed.configureTestingModule({
       imports: [AccountPanel],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideLocationMocks()],
     });
     fixture = TestBed.createComponent(AccountPanel);
     http = TestBed.inject(HttpTestingController);
@@ -144,6 +146,22 @@ describe('Account panel', () => {
     fixture.detectChanges();
     click('Wyślij kod ponownie');
     deliver();
+  });
+
+  it('closes the login screen and cancels pending delivery when the browser goes back', () => {
+    http.expectOne('/api/auth/session').flush({ authenticated: false });
+    fixture.componentInstance.show(id);
+    fixture.detectChanges();
+    const location = TestBed.inject(Location);
+    expect(location.path()).toBe('/login');
+    enter(email);
+    submit();
+    const issuance = http.expectOne('/api/auth/challenges');
+    location.back();
+    fixture.detectChanges();
+    expect(issuance.cancelled).toBe(true);
+    expect(fixture.componentInstance.loginVisible()).toBe(false);
+    expect(panel().querySelector('form')).toBeNull();
   });
 
   it('cancels the save intent without claiming after later standalone sign-in', () => {

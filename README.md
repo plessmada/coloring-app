@@ -75,7 +75,7 @@ Run root commands from this directory unless a different working directory is sh
 
 Open **http://localhost:4200** in Chromium or Chrome. Use the same hostname across visits. Chromium accepts the Secure account cookie on localhost. Use a trusted HTTPS origin for access from a phone. Open **http://127.0.0.1:8025** on the development computer to read login messages. Mailpit listens for SMTP on `127.0.0.1:1025` and uses a temporary filesystem for the inbox. Forwarding and relay are disabled. The backend defaults to the local listener and sends as `coloringapp@local.test`. Override the local settings with `Mail__Host`, `Mail__Port` or `Mail__Sender` if needed. A missing verifier key or an unavailable inbox can block sign-in. The guest flow and health checks remain available.
 
-Angular proxies relative `/api/**` requests to **http://localhost:5213** without CORS configuration or development HTTPS redirection. The screen checks readiness once. After submission, it polls the current generation every three seconds. A missing OpenAI key leaves readiness usable. A generation that needs the provider fails with a technical error.
+Angular proxies relative `/api/**` requests to **http://localhost:5213** without CORS configuration or development HTTPS redirection. The home screen checks readiness on startup and shows a retry action if the check fails. After submission, it polls the current generation every three seconds. A missing OpenAI key leaves readiness usable. A generation that needs the provider fails with a technical error.
 
 ## Subsequent startup and data preservation
 
@@ -146,10 +146,10 @@ npm run format
 
 ## Try email sign-in and saving a coloring page
 
-1. Open `http://localhost:4200` in Chromium. Select **Zaloguj się** and enter a test address such as `reviewer@example.test`.
+1. Open `http://localhost:4200` in Chromium. Select **Zaloguj się** in the top-right corner. On `/login`, enter a test address such as `reviewer@example.test`.
 2. Open Mailpit on `http://127.0.0.1:8025`. Open the latest message for that address and paste its six digits into **Kod logowania**. Keep leading zeroes. A code lasts 10 minutes and permits five wrong guesses. The resend button becomes available after 60 seconds.
 3. Confirm that the verified address and **Wyloguj się** appear. Reload the page, then restart the API with the same configuration. The session should still be active. Select **Wyloguj się** and reload to verify that the session ended.
-4. While signed out, record a description and wait for the guest preview. Select **Zachowaj tę kolorowankę na swoim koncie**. Use **Anuluj** to check that the preview remains available. Open the save action again, verify the email code and wait for **Kolorowanka zapisana na Twoim koncie**.
+4. While signed out, record a description and wait for the guest preview. Select **Zachowaj tę kolorowankę na swoim koncie**. Use **Anuluj** or the browser’s Back button to return to the same preview. Open the save action again, verify the email code and wait for **Kolorowanka zapisana na Twoim koncie**.
 5. Download the PNG again and confirm that the result is the same. Record another idea while signed in to create an account-owned result. Log out and confirm that the account preview disappears and recording is available as a guest. The current screen does not include an account history.
 6. To check a delivery outage, stop only Mailpit with `docker compose stop mailpit`. Request a code for a different test address and check the delivery error. Start Mailpit with `docker compose start mailpit`, then retry after the cooldown. Guest recording and database readiness remain available during the outage.
 
