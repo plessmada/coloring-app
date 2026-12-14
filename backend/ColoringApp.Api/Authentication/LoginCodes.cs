@@ -7,6 +7,7 @@ namespace ColoringApp.Api.Authentication;
 
 internal sealed class LoginCodes(IConfiguration configuration)
 {
+    private static readonly IdnMapping DomainNames = new() { UseStd3AsciiRules = true };
     private readonly byte[]? key = ReadKey(configuration["Authentication:CodeKey"]);
 
     public bool IsConfigured => key is not null;
@@ -16,7 +17,22 @@ internal sealed class LoginCodes(IConfiguration configuration)
         email = input?.Trim() ?? "";
         return email.Length is > 0 and <= 254 && !email.Any(char.IsControl) &&
             MailAddress.TryCreate(email, out var address) && address.Address == email &&
+            HasDottedDomain(address.Host) &&
             Encoding.UTF8.GetByteCount(email) <= 254 && Encoding.UTF8.GetByteCount(address.User) <= 64;
+    }
+
+    private static bool HasDottedDomain(string host)
+    {
+        try
+        {
+            var domain = DomainNames.GetAscii(host);
+            return domain.Contains('.') && !domain.EndsWith('.') &&
+                Uri.CheckHostName(domain) == UriHostNameType.Dns;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     public static string Generate() => RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);

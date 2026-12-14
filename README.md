@@ -6,9 +6,9 @@ ColoringApp turns a Polish voice recording into a printable coloring page. Guest
 
 - .NET SDK **10.0.404** (root `global.json`; no prereleases or roll-forward).
 - nvm and Node **26.13.1**, with npm **11.20.0**. Run `nvm install` if necessary, then `nvm use` from the repository root. Check `node --version` and `npm --version` in the terminal you use for this project. If npm differs, select it with `npm install --global npm@11.20.0`.
-- Docker Engine / Docker Desktop running, with Compose v2 support (`docker info`, `docker compose version`). Linux amd64 is used locally and in CI. PostgreSQL supports multiple architectures; the selected Flyway image publishes linux/amd64, so other hosts need Docker's amd64 emulation.
+- Docker Engine / Docker Desktop running, with Compose support (`docker info`, `docker compose version`). CI uses Linux amd64. PostgreSQL supports multiple architectures. The selected Flyway image publishes linux/amd64, so hosts on other architectures need Docker's amd64 emulation.
 - Desktop Chrome or Android Chrome for recording. Use localhost or HTTPS from a phone.
-- For real generation, use an OpenAI project API key with access to the configured models. Automated tests supply a controlled provider.
+- For real generation, use an OpenAI project API key with access to the configured models. Python 3 is used by the hidden-input key setup below. Automated tests supply a controlled provider.
 - For browser tests, install Playwright Chromium after `npm ci` (see verification below).
 
 Selected stable versions: Angular/CLI **22.2.6**, TypeScript **6.0.3**, RxJS **7.8.2**, EF Core **10.0.4**, Npgsql EF provider **10.0.3**, PostgreSQL **18.7**, Flyway **13.12.2**, Mailpit **1.35.0**, OpenAI .NET SDK **2.15.0**, StbImageSharp **2.30.16** for PNG decoding, Testcontainers **4.17.0**, xUnit **2.9.3**, Vitest **5.1.0**, and Playwright **1.65.1**. Exact dependency trees are recorded in `frontend/package-lock.json` and backend `packages.lock.json` files. Compose pins the local images. The shared `PostgresSandbox` uses the same PostgreSQL and Flyway versions.
@@ -76,6 +76,14 @@ Run root commands from this directory unless a different working directory is sh
 Open **http://localhost:4200** in Chromium or Chrome. Use the same hostname across visits. Chromium accepts the Secure account cookie on localhost. Use a trusted HTTPS origin for access from a phone. Open **http://127.0.0.1:8025** on the development computer to read login messages. Mailpit listens for SMTP on `127.0.0.1:1025` and uses a temporary filesystem for the inbox. Forwarding and relay are disabled. The backend defaults to the local listener and sends as `coloringapp@local.test`. Override the local settings with `Mail__Host`, `Mail__Port` or `Mail__Sender` if needed. A missing verifier key or an unavailable inbox can block sign-in. The guest flow and health checks remain available.
 
 Angular proxies relative `/api/**` requests to **http://localhost:5213** without CORS configuration or development HTTPS redirection. The home screen checks readiness on startup and shows a retry action if the check fails. After submission, it polls the current generation every three seconds. A missing OpenAI key leaves readiness usable. A generation that needs the provider fails with a technical error.
+
+After startup, check liveness and database readiness directly, then readiness through the Angular proxy. All three should return HTTP 200.
+
+```sh
+curl --fail http://localhost:5213/api/health
+curl --fail http://localhost:5213/api/health/ready
+curl --fail http://localhost:4200/api/health/ready
+```
 
 ## Subsequent startup and data preservation
 
@@ -146,7 +154,19 @@ cd frontend
 npm run format
 ```
 
-`.github/workflows/checks.yml` runs these checks on pushes to `main` and pull requests with read-only permissions. A hosted run remains pending until an explicitly authorized push.
+`.github/workflows/checks.yml` runs these checks on pushes to `main` and pull requests with read-only permissions. The [acceptance record](docs/specs/005-local-acceptance-and-demo.md#run-summary) lists the observed local and hosted results by revision.
+
+## University demonstration
+
+Follow [first startup](#first-startup) or [subsequent startup](#subsequent-startup-and-data-preservation), then open the app in desktop Chrome and keep [Mailpit](http://127.0.0.1:8025) open on the development computer. Use a fresh local `@example.test` address for each rehearsal. Keep a separate account with a previously verified page for the outage walkthrough.
+
+1. Start signed out. Select **Nagraj pomysł**, then **Anuluj** and check that Chrome releases the microphone. Record “Smok czyta książkę rycerzowi”, then select **Zatrzymaj nagrywanie**. Show processing and the approved preview. Download the original with **Pobierz PNG**.
+2. Select **Zachowaj tę kolorowankę na swoim koncie**. Enter the test address, read the six-digit Mailpit code and verify it. Open **Moje kolorowanki** and show the one entry with the original date, recognized description and thumbnail.
+3. Use **Wróć do tworzenia**. While signed in, record “Kot leci balonem nad lasem”. Open the gallery again and show both distinct thumbnails, newest first, and **Wyświetlono 2 z 2**.
+4. Stop the API between completed jobs and start it again with the same database, keys and storage. Reload the gallery. The existing session and both entries should still work. Sign out, open `/history`, and sign in with the same address and a fresh code. Allow 60 seconds between code requests. Reopen the dragon and compare its PNG with the first download, for example with `cmp` on macOS/Linux. Choose **Drukuj** and show one uncropped portrait A4 page with margins and only the selected picture.
+5. Sign out and use browser Back. The private gallery and preview should stay hidden. Verify a different test address and show its empty gallery.
+
+During an OpenAI outage, explain which live step failed and use the prepared account to demonstrate retrieval, download and print. After an ambiguous submission, check the existing job before recording again. During a Mailpit outage, start the mailbox using the [startup instructions](#subsequent-startup-and-data-preservation) and request a fresh code after cooldown. A prepared browser session can show saved images while the mailbox is being restored. If presenting on a phone, set up [trusted local HTTPS](#android-chrome-over-local-https).
 
 ## Try email sign-in and saving a coloring page
 
@@ -210,7 +230,7 @@ Add schema changes as `backend/database/migrations/V<number>__<description>.sql`
 ## Common failures
 
 - **Docker cannot connect:** start Docker Desktop / the daemon and check the active context and socket access with `docker info`. Testcontainers supports `DOCKER_HOST` for nonstandard installations. Do not disable database tests to get a green build.
-- **Occupied port:** adjust `.env`'s `POSTGRES_PORT`, rerun the secrets helper, and recreate only the PostgreSQL service with `docker compose up -d postgres`. Stop the conflicting process for 4200/5213; browser tests require 4201 and 5214–5215.
+- **Occupied port:** adjust `.env`'s `POSTGRES_PORT`, rerun the secrets helper, and recreate only the PostgreSQL service with `docker compose up -d postgres`. The default setup also needs 4200/5213 for Angular/API and 1025/8025 for Mailpit. Browser tests require 4201 and 5214–5215. If you are keeping a second local instance, use a unique Compose project and database volume, nonconflicting ports, isolated API key ring and generation storage, and a matching Angular proxy and frontend origin.
 - **Missing secrets:** run the database helper and use the `http` development launch profile. For a technical generation failure, check the OpenAI key and the stage/model in the API log.
 - **Generation rejected:** in the API console, find the `Generation … stopped at …` line for the job ID from `/api/generations/{id}`. For `moderation_blocked`, look for the OpenAI moderation stage (`input`, `output`, or `unknown`), recognized public moderation categories, and the OpenAI request ID. OpenAI can omit these fields. An available request ID identifies the call for troubleshooting with OpenAI support.
 - **Upload fails before a job is accepted:** check the configured frontend origin and the upload size. A recording that OpenAI cannot read is reported through the current job status.

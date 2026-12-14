@@ -4,6 +4,7 @@ using System.Net.Mail;
 using System.Text.Json;
 using ColoringApp.Api.Integrations;
 using ColoringApp.Testing;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -19,6 +20,26 @@ public sealed partial class AccountTests(DatabaseFixture fixture)
     private const string Origin = "https://localhost:4200";
     private const string Auth = "/api/auth";
     private const string Generations = "/api/generations";
+
+    [Theory]
+    [InlineData("bukon@szukon")]
+    [InlineData("reader@example..test")]
+    [InlineData("reader@example.test.")]
+    [InlineData("reader@some_name.test")]
+    [InlineData("reader@example-.test")]
+    public async Task Invalid_mail_domains_do_not_receive_a_login_code(string email)
+    {
+        using var files = new GenerationTestEnvironment();
+        var mail = new ControlledLoginMail();
+        await using var api = Api(files, mail);
+        using var browser = Browser(api);
+
+        using var response = await browser.PostAsJsonAsync($"{Auth}/challenges", new { email });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_email", await Code(response));
+        Assert.Equal(0, mail.Deliveries);
+    }
 
     [Fact]
     public async Task Registration_consumes_one_code_once_and_returning_login_reuses_the_account()
@@ -223,14 +244,30 @@ public sealed partial class AccountTests(DatabaseFixture fixture)
             (cookie, challengeId) = await SignIn(browser, mail, email);
         }
 
-        await using var restarted = Api(files, mail);
+        var clock = new SessionClock { UtcNow = DateTimeOffset.UtcNow };
+        await using var baseApi = Api(files, mail);
+        await using var restarted = baseApi.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.PostConfigureAll<CookieAuthenticationOptions>(options => options.TimeProvider = clock)));
         using var reopened = Browser(restarted, cookie);
         Assert.True(await Authenticated(reopened));
         Assert.Equal(1L, await AccountSessionCount(email));
-        Assert.Equal(604800m, await fixture.Database.ScalarAsync($"""
-            SELECT extract(epoch FROM expires_at - created_at) FROM coloring_app.account_sessions
+        var sessionLookup = $"""
+            FROM coloring_app.account_sessions
             WHERE user_id = (SELECT id FROM coloring_app.accounts WHERE normalized_email = '{email.ToUpperInvariant()}')
-            """));
+            """;
+        var createdAt = Assert.IsType<DateTime>(await fixture.Database.ScalarAsync($"SELECT created_at {sessionLookup}"));
+        var expiresAt = Assert.IsType<DateTime>(await fixture.Database.ScalarAsync($"SELECT expires_at {sessionLookup}"));
+        Assert.Equal(createdAt.AddDays(7), expiresAt);
+
+        clock.UtcNow = expiresAt.AddDays(-1);
+        using var activity = await reopened.GetAsync($"{Generations}/history");
+        Assert.Equal(HttpStatusCode.OK, activity.StatusCode);
+        Assert.False(activity.Headers.Contains("Set-Cookie"));
+        Assert.Equal(expiresAt, await fixture.Database.ScalarAsync($"SELECT expires_at {sessionLookup}"));
+        clock.UtcNow = expiresAt.AddSeconds(1);
+        Assert.False(await Authenticated(reopened));
+
+        clock.UtcNow = DateTimeOffset.UtcNow;
         await fixture.Database.ScalarAsync($"""
             UPDATE coloring_app.account_sessions
             SET expires_at = statement_timestamp(), created_at = statement_timestamp() - interval '168 hours'
@@ -250,6 +287,12 @@ public sealed partial class AccountTests(DatabaseFixture fixture)
         using var repeat = await copiedTicket.PostAsync($"{Auth}/logout", null);
         Assert.Equal(HttpStatusCode.NoContent, repeat.StatusCode);
         Assert.Equal(1L, await AccountSessionCount(email)); // Only the expired session remains.
+    }
+
+    private sealed class SessionClock : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; }
+        public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 
     [Fact]

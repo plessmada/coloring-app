@@ -67,12 +67,80 @@ input:focus-visible {
   outline-offset: 2px;
 }
 
+.code-form label {
+  margin: 1.5rem 0 0.5rem;
+}
+
+.code-form input {
+  min-height: 3rem;
+  margin-bottom: 1rem;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2em;
+}
+
+.code-form button {
+  width: 100%;
+}
+
+.code-help {
+  margin-top: 1.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #e5dccb;
+}
+
+.code-help button {
+  max-width: 100%;
+  padding: 0.5rem 0.75rem;
+}
+
+.code-help button:not(.quiet-button) {
+  border-color: transparent;
+  color: #314e3e;
+  background: transparent;
+}
+
+.code-help button:enabled:not(.quiet-button) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.code-help button:hover:enabled:not(.quiet-button) {
+  background: #edf2e8;
+}
+
+.code-help button:disabled {
+  color: #5e6a60;
+  opacity: 1;
+  cursor: default;
+}
+
+.code-help > button {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.code-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+}
+
 .actions {
   margin-top: 0.65rem;
 }
 
 .message {
   color: #842b1c;
+}
+
+input[aria-describedby] {
+  margin-bottom: 0.45rem;
+}
+
+.field-error {
+  margin: 0 0 1rem;
 }
 
 @media print {

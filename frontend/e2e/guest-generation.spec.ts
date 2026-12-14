@@ -195,6 +195,42 @@ test('a failed image review withholds the bytes and shows the technical failure'
   }
 });
 
+test('rejects disallowed speech, distinguishes unusable speech and accepts a fresh recording', async ({
+  page,
+  request,
+}) => {
+  await useSyntheticMicrophone(page);
+  await selectScenario(request, 'profanity');
+  const rejected = await record(page);
+  await expect(page.getByText('Spróbuj opisać inny pomysł na kolorowankę.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nagraj pomysł' })).toBeFocused();
+  await expect
+    .poll(() => snapshot(request, rejected))
+    .toMatchObject({
+      ...noRelease,
+      status: 'Rejected',
+      calls: ['transcribe', 'moderate_transcript', 'enrich'],
+    });
+
+  await selectScenario(request, 'unusable_audio');
+  const unusable = await record(page, false, false);
+  await expect(
+    page.getByText('Nie udało się zrozumieć opisu. Nagraj go jeszcze raz.'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nagraj pomysł' })).toBeFocused();
+  await expect
+    .poll(() => snapshot(request, unusable))
+    .toMatchObject({ ...noRelease, status: 'Failed', calls: ['transcribe'] });
+
+  await selectScenario(request, 'success');
+  const retried = await record(page, false, false);
+  await expect(page.getByRole('img', { name: 'Wygenerowana kolorowanka' })).toHaveJSProperty(
+    'naturalWidth',
+    1024,
+  );
+  expect(new Set([rejected, unusable, retried]).size).toBe(3);
+});
+
 test('explains denied microphone permission without uploading', async ({ page }) => {
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {

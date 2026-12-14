@@ -69,6 +69,24 @@ describe('Account panel', () => {
     expect(panel().textContent).toContain('Zaloguj się');
   });
 
+  it('rejects an incomplete email domain before asking the API for a code', () => {
+    http.expectOne('/api/auth/session').flush({ authenticated: false });
+    fixture.detectChanges();
+    click('Zaloguj się');
+
+    enter('bukon@szukon');
+    submit();
+    http.expectNone('/api/auth/challenges');
+    const error = panel().querySelector('[role=alert]');
+    expect(error?.textContent).toContain('Wpisz poprawny adres e-mail.');
+    expect(field().nextElementSibling).toBe(error);
+    expect(field().getAttribute('aria-describedby')).toBe(error?.id);
+
+    enter(email);
+    submit();
+    deliver();
+  });
+
   it('preserves a leading zero and passes the selected save intent through verification', () => {
     http.expectOne('/api/auth/session').flush({ authenticated: false });
     const onVerified = vi.fn();
@@ -86,6 +104,7 @@ describe('Account panel', () => {
     });
     fixture.detectChanges();
     expect(field().inputMode).toBe('numeric');
+    expect(field().autocomplete).toBe('off');
     enter('000123');
     submit();
     const verification = http.expectOne('/api/auth/verify');
@@ -109,9 +128,10 @@ describe('Account panel', () => {
       .expectOne('/api/auth/verify')
       .flush({ code: 'attempts_exhausted' }, { status: 400, statusText: 'Bad Request' });
     fixture.detectChanges();
-    expect(panel().querySelector('[role=alert]')?.textContent).toContain(
-      'Wykorzystano wszystkie próby',
-    );
+    const error = panel().querySelector('[role=alert]');
+    expect(error?.textContent).toContain('Wykorzystano wszystkie próby');
+    expect(field().nextElementSibling).toBe(error);
+    expect(field().getAttribute('aria-describedby')).toBe(error?.id);
     expect(panel().querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(true);
     vi.advanceTimersByTime(59_000);
     fixture.detectChanges();

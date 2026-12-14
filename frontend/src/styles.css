@@ -34,6 +34,17 @@ button:disabled {
   cursor: wait;
 }
 
+.quiet-button {
+  border-color: transparent;
+  color: #314e3e;
+  background: transparent;
+}
+
+.quiet-button:hover:enabled {
+  border-color: currentColor;
+  background: #edf2e8;
+}
+
 @page {
   size: A4 portrait;
   margin: 0;

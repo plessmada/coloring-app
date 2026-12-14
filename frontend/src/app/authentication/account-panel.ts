@@ -163,8 +163,11 @@ export class AccountPanel implements OnInit {
     event?.preventDefault();
     if (this.loading() || this.busy()) return;
     this.address = this.address.trim();
-    if (!this.address || this.address.length > 254) {
+    const domainStart = this.address.lastIndexOf('@') + 1;
+    const domain = this.address.slice(domainStart);
+    if (domainStart < 2 || this.address.length > 254 || !/^[^.\s]+(?:\.[^.\s]+)+$/.test(domain)) {
       this.message.set('Wpisz poprawny adres e-mail.');
+      this.focusField();
       return;
     }
     this.updateCountdown();

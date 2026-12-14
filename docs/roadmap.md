@@ -111,7 +111,7 @@ Local foundation → guest generation → accounts and claiming → history → 
 **Completion criteria:**
 
 - Verify the functional acceptance criteria in [product.md](product.md) in the local environment.
-- Confirm real microphone use, Polish transcription, moderation, coloring-page quality, verification through the local inbox, and printing on target devices.
+- Confirm real microphone use, Polish transcription, moderation, coloring-page quality, verification through the local inbox, and printing on the approved demonstration device. The user scoped the physical-device rehearsal to desktop Chrome on 2026-12-14. Playwright covers the narrow layout.
 - Required automated checks pass; failures discovered during acceptance are resolved or explicitly discussed with the user before claiming completion.
 - Documentation describes setup, the demonstration flow, and known limitations.
 
@@ -123,7 +123,7 @@ The foundation is implemented in commit `caccd62`. Review on 2026-11-16 confirme
 
 The [stage 2 guest generation flow](specs/002-guest-voice-to-coloring.md) was implemented in `7c2824a`. The current backend uses the OpenAI .NET SDK and local private storage. [Stage 3 email sign-in and saving the current result](specs/003-email-sign-in-and-saving.md) was implemented in `084e342`, followed by the dedicated login screen and recording cancellation.
 
-[Stage 4 account history](specs/004-account-history.md) was implemented and verified locally on 2026-12-13 against the existing V4 data model. Stage 5 local acceptance and demonstration is next.
+[Stage 4 account history](specs/004-account-history.md) was implemented in `50ef170` and verified locally on 2026-12-13 against the existing V4 data model. The user approved [specification 005 for local acceptance and the university demonstration](specs/005-local-acceptance-and-demo.md) on 2026-12-14. Local MVP acceptance passed all 15 criteria on 2026-12-14. The [README walkthrough](../README.md#university-demonstration) describes the desktop rehearsal and dependency recovery.
 
 ## Readiness and open decisions
 

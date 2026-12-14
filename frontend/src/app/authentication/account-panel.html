@@ -1,7 +1,7 @@
 @if (loginVisible()) {
   <main class="panel" tabindex="-1" (keydown.escape)="cancel()">
     @if (challenge()) {
-      <form (submit)="verify($event, code)" novalidate>
+      <form class="code-form" (submit)="verify($event, code)" autocomplete="off" novalidate>
         <h1>Wpisz kod z e-maila</h1>
         <p>
           Wysłaliśmy kod na adres <strong>{{ address }}</strong>.
@@ -14,27 +14,20 @@
           name="code"
           type="text"
           inputmode="numeric"
-          autocomplete="one-time-code"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          data-1p-ignore="true"
+          data-bwignore="true"
+          [attr.aria-describedby]="message() ? 'login-code-error' : null"
           [readOnly]="busy()"
         />
+        @if (message(); as error) {
+          <p id="login-code-error" class="message field-error" role="alert">{{ error }}</p>
+        }
         <button type="submit" [disabled]="busy() || challengeClosed()">Zaloguj się</button>
       </form>
-      <div class="actions">
-        <button
-          class="secondary"
-          type="button"
-          (click)="requestCode()"
-          [disabled]="busy() || seconds() > 0"
-        >
-          Wyślij kod ponownie{{ seconds() ? ' (' + seconds() + ' s)' : '' }}
-        </button>
-        <button class="secondary" type="button" (click)="changeAddress()" [disabled]="busy()">
-          Zmień adres
-        </button>
-        <button class="secondary" type="button" (click)="cancel()" [disabled]="busy()">
-          Anuluj
-        </button>
-      </div>
     } @else {
       <form (submit)="requestCode($event)" novalidate>
         <h1>Zaloguj się przez e-mail</h1>
@@ -47,15 +40,19 @@
           type="email"
           autocomplete="email"
           maxlength="254"
+          [attr.aria-describedby]="message() ? 'login-email-error' : null"
           [value]="address"
           [readOnly]="busy()"
           (input)="updateAddress(field.value)"
         />
+        @if (message(); as error) {
+          <p id="login-email-error" class="message field-error" role="alert">{{ error }}</p>
+        }
         <div class="actions">
           <button type="submit" [disabled]="loading() || busy() || seconds() > 0">
             {{ seconds() ? 'Wyślij kod ponownie (' + seconds() + ' s)' : 'Wyślij kod' }}
           </button>
-          <button class="secondary" type="button" (click)="cancel()" [disabled]="busy()">
+          <button class="quiet-button" type="button" (click)="cancel()" [disabled]="busy()">
             Anuluj
           </button>
         </div>
@@ -64,8 +61,18 @@
     @if (busy()) {
       <p role="status">Chwila…</p>
     }
-    @if (message()) {
-      <p class="message" role="alert">{{ message() }}</p>
+    @if (challenge()) {
+      <div class="code-help">
+        <button type="button" (click)="requestCode()" [disabled]="busy() || seconds() > 0">
+          Wyślij kod ponownie{{ seconds() ? ' (' + seconds() + ' s)' : '' }}
+        </button>
+        <div class="code-navigation">
+          <button type="button" (click)="changeAddress()" [disabled]="busy()">Zmień adres</button>
+          <button class="quiet-button" type="button" (click)="cancel()" [disabled]="busy()">
+            Anuluj
+          </button>
+        </div>
+      </div>
     }
   </main>
 } @else if (showControls() && (!historyVisible() || email())) {
@@ -87,7 +94,7 @@
         <button
           #accountButton
           type="button"
-          class="secondary"
+          class="quiet-button"
           (click)="logout()"
           [disabled]="busy()"
         >
